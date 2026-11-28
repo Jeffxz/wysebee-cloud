@@ -285,6 +285,31 @@ class UserNotification(Base):
     __table_args__ = (Index("ix_user_notifications_user", "user_id", "created_at"),)
 
 
+class AgentToolCall(Base):
+    """One tool an AI app ran (or tried to run) through one of the person's agents, through
+    Wysebee Assistant's ``call_agent_read_tool`` / ``call_agent_tool`` or a page's
+    ``wysebee.callTool`` (apps/cloud/agent_activity.py): shown on the Activity page under that
+    agent, with its arguments (secrets redacted, long values cut) and how it ended. Never
+    unread; deleted with the agent."""
+
+    __tablename__ = "agent_tool_calls"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    user_id: Mapped[str] = mapped_column(String(255))
+    agent_id: Mapped[str] = mapped_column(UUID(as_uuid=False), ForeignKey("user_agents.agent_id", ondelete="CASCADE"))
+    tool: Mapped[str] = mapped_column(String(200))
+    arguments: Mapped[Any] = mapped_column(JSONB, default=dict)
+    # "ok", "failed", "refused" or "timed_out".
+    outcome: Mapped[str] = mapped_column(String(20))
+    # Why it failed or was refused, cut short; none when it answered.
+    detail: Mapped[str | None] = mapped_column(Text)
+    # "ai_app" (the MCP tools) or "page" (a page's wysebee.callTool).
+    source: Mapped[str] = mapped_column(String(20))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    __table_args__ = (Index("ix_agent_tool_calls_user", "user_id", "created_at"),)
+
+
 class TaskSchedule(Base):
     """When one of a person's scheduled tasks is next due (apps/cloud/task_runner.py), kept
     from its trigger on every save; ``running_since`` while the cloud's scheduler runs it."""

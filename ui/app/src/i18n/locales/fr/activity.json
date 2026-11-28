@@ -1,9 +1,9 @@
 {
   "activity": {
-    "list": "Notifications",
+    "list": "Activité",
     "new": "Nouveau",
     "empty": "Aucune activité pour l'instant",
-    "emptyHelp": "Quand l'un de vos agents vous envoie une notification — à la demande de votre app d'IA ou comme étape d'une tâche planifiée — elle apparaît ici, la plus récente en premier.",
+    "emptyHelp": "Quand l'un de vos agents vous envoie une notification, ou qu'une app d'IA utilise les outils de l'un de vos agents, cela apparaît ici, le plus récent en premier.",
     "browser": {
       "title": "Notifications du navigateur",
       "help": "Afficher chaque nouvelle notification dans votre navigateur quand Wysebee n'est pas au premier plan.",
@@ -15,6 +15,22 @@
       "title": "Activité",
       "all": "Toute l’activité"
     },
-    "noneFrom": "Aucune notification de {{agent}}."
+    "noneFrom": "Aucune activité de {{agent}}.",
+    "calls": {
+      "title_one": "{{count}} outil utilisé",
+      "title_other": "{{count}} outils utilisés",
+      "more": "+{{count}} de plus",
+      "unanswered_one": "{{count}} non exécuté",
+      "unanswered_other": "{{count}} non exécutés",
+      "between": "{{from}} – {{to}}",
+      "noArguments": "Aucun argument",
+      "fromPage": "depuis une page",
+      "outcome": {
+        "ok": "Fait",
+        "failed": "Échec",
+        "refused": "Refusé",
+        "timed_out": "Délai dépassé"
+      }
+    }
   }
 }

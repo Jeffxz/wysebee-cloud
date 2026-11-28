@@ -39,6 +39,7 @@ from pydantic import BaseModel
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from apps.cloud import agent_activity
 from apps.cloud.auth import User, current_user
 from apps.cloud.deps import get_session
 from apps.cloud.extensions import require_access
@@ -114,6 +115,7 @@ async def call_tool(page_id: str, body: ToolCall, request: Request, user: User =
         raise HTTPException(status_code=422, detail="Name the agent and its tool.")
     served = await agent_mcp.find_tool(request, user.sub, agent, tool)
     if isinstance(served, str):
+        await agent_activity.record(request.app.state, user.sub, agent, tool, body.arguments, agent_activity.REFUSED, served, agent_activity.PAGE)
         return {"text": served, "images": [], "is_error": True}
     reads = not served.box.writes(tool, body.arguments)
     grant = await session.get(PageToolGrant, (page.page_id, served.name, tool))
@@ -132,6 +134,9 @@ async def call_tool(page_id: str, body: ToolCall, request: Request, user: User =
     await session.commit()
     # Counted once allowed: a call the person declines spends nothing.
     if _too_many(page.page_id):
+        await agent_activity.record(
+            request.app.state, user.sub, served.name, tool, body.arguments, agent_activity.REFUSED, f"A page runs at most {RATE_PER_MINUTE} tools a minute.", agent_activity.PAGE
+        )
         raise HTTPException(status_code=429, detail=f"A page runs at most {RATE_PER_MINUTE} tools a minute: wait a moment.")
     await session.close()
     out = await agent_mcp.run_tool(request, user.sub, served, tool, body.arguments, read_only=reads)

@@ -21,7 +21,8 @@ an agent turned off (``mcp_hidden_agents``) is neither listed nor run.
 No model runs here: the AI app is the model. **Each tool call answered costs the person one
 credit** (apps/cloud/tool_calls.py, 2026-11-14): a ``call_agent_read_tool`` or ``call_agent_tool`` run and a page tool.
 ``list_agents`` and ``list_agent_tools`` are free; a call refused, failed or timed out is not
-counted.
+counted. **Each call of an agent's tool shows on the Activity page** under that agent, refused,
+failed and timed-out ones too (apps/cloud/agent_activity.py, 2026-11-28).
 
 **Every agent lives in Wysebee Cloud**, so every agent is reachable; an unknown handle — or another account's — is "no such agent".
 
@@ -56,7 +57,7 @@ from pydantic import BaseModel
 from sqlalchemy import delete, select
 from sqlalchemy.dialects.postgresql import insert
 
-from apps.cloud import __version__, agents, tool_calls, tool_drafts, browser_links, workspace_assistant, task_runner
+from apps.cloud import __version__, agent_activity, agents, tool_calls, tool_drafts, browser_links, workspace_assistant, task_runner
 from apps.cloud.agent_chat import prompts, tools
 from apps.cloud.agent_chat import toolbox as cloud_tools
 from apps.cloud.auth import TokenVerifier, User, current_user, local_owner
@@ -377,6 +378,9 @@ async def _answer(request: Request, user_id: str, served: Served, rid: Any, call
     def done(result: dict[str, Any]) -> str:
         return f"event: message\ndata: {json.dumps(_rpc_result(rid, result), separators=(',', ':'))}\n\n"
 
+    async def log(outcome: str, detail: str | None = None) -> None:
+        await agent_activity.record(request.app.state, user_id, served.name, call["name"], call["arguments"], outcome, detail)
+
     task = asyncio.create_task(served.box.run(call), name=f"mcp-{served.name}-{call['name']}")
     deadline = time.monotonic() + settings.mcp_call_wait_seconds
     try:
@@ -386,6 +390,7 @@ async def _answer(request: Request, user_id: str, served: Served, rid: Any, call
                 task.cancel()
                 with contextlib.suppress(asyncio.CancelledError, Exception):
                     await task
+                await log(agent_activity.TIMED_OUT, TIMED_OUT.format(seconds=settings.mcp_call_wait_seconds))
                 yield done(_tool_text(TIMED_OUT.format(seconds=settings.mcp_call_wait_seconds), True))
                 return
             finished, _ = await asyncio.wait({task}, timeout=min(left, settings.mcp_keepalive_seconds))
@@ -396,11 +401,15 @@ async def _answer(request: Request, user_id: str, served: Served, rid: Any, call
             out = task.result()
         except Exception as exc:  # noqa: BLE001 — answer the AI app, whatever happened
             logger.exception("mcp_tool_failed")
+            await log(agent_activity.FAILED, failed(f"@{served.name}'s tool {call['name']}", exc))
             yield done(_tool_text(failed(f"@{served.name}'s tool {call['name']}", exc), True))
             return
         result = {"content": _content(out), "isError": out.is_error}
         if len(json.dumps(result)) > settings.mcp_result_max_bytes:
             result = _tool_text(TOO_BIG, True)
+            await log(agent_activity.FAILED, TOO_BIG)
+        else:
+            await log(*agent_activity.outcome_of(out))
         if not result["isError"]:
             await tool_calls.count_one(request.app.state, user_id)
         logger.info("mcp_tool_called is_error=%s", out.is_error)
@@ -476,12 +485,12 @@ async def list_agent_tools(request: Request, user_id: str, args: dict[str, Any])
     ), False
 
 
-def _stream(request: Request, user_id: str, served: Served, rid: Any, tool: str, args: dict[str, Any], read_only: bool = False) -> Response:
-    """Run one of ``served``'s tools, answered as server-sent events; refused at once when
+def _stream(request: Request, user_id: str, served: Served, rid: Any, tool: str, args: dict[str, Any], read_only: bool = False) -> Response | None:
+    """Run one of ``served``'s tools, answered as server-sent events; None (refused) when
     its arguments are too long. ``read_only``: call_agent_read_tool's (its SQL read-only)."""
     limit = request.app.state.settings.mcp_arguments_max_chars
     if len(json.dumps(args)) > limit:
-        return JSONResponse(_rpc_result(rid, _tool_text(f"The arguments are too long: at most {limit} characters.", True)))
+        return None
     return StreamingResponse(
         _answer(request, user_id, served, rid, {"id": None, "name": tool, "arguments": args, "read_only": read_only}),
         media_type="text/event-stream",
@@ -505,18 +514,28 @@ async def run_tool(request: Request, user_id: str, served: Served, tool: str, ar
     stopped after ``mcp_call_wait_seconds``, too-long arguments or a too-big result refused, and
     one credit when it answered."""
     settings: Settings = request.app.state.settings
+
+    async def log(outcome: str, detail: str | None = None) -> None:
+        await agent_activity.record(request.app.state, user_id, served.name, tool, args, outcome, detail, agent_activity.PAGE)
+
     if len(json.dumps(args)) > settings.mcp_arguments_max_chars:
-        return tools.Output(f"The arguments are too long: at most {settings.mcp_arguments_max_chars} characters.", True)
+        out = tools.Output(f"The arguments are too long: at most {settings.mcp_arguments_max_chars} characters.", True)
+        await log(agent_activity.REFUSED, out.text)
+        return out
     call = {"id": None, "name": tool, "arguments": args, "read_only": read_only}
     try:
         out = await asyncio.wait_for(served.box.run(call), timeout=settings.mcp_call_wait_seconds)
     except TimeoutError:
+        await log(agent_activity.TIMED_OUT, TIMED_OUT.format(seconds=settings.mcp_call_wait_seconds))
         return tools.Output(TIMED_OUT.format(seconds=settings.mcp_call_wait_seconds), True)
     except Exception as exc:  # noqa: BLE001 — answered, whatever happened
         logger.exception("page_tool_failed")
+        await log(agent_activity.FAILED, failed(f"@{served.name}'s tool {tool}", exc))
         return tools.Output(failed(f"@{served.name}'s tool {tool}", exc), True)
     if len(out.text) + sum(len(i.get("data", "")) for i in out.images if isinstance(i, dict)) > settings.mcp_result_max_bytes:
+        await log(agent_activity.FAILED, TOO_BIG)
         return tools.Output(TOO_BIG, True)
+    await log(*agent_activity.outcome_of(out))
     if not out.is_error:
         await tool_calls.count_one(request.app.state, user_id)
     return out
@@ -524,7 +543,16 @@ async def run_tool(request: Request, user_id: str, served: Served, tool: str, ar
 
 async def _agent_call(request: Request, user_id: str, rid: Any, tool: str, args: dict[str, Any]) -> Response:
     """``list_agents``, ``list_agent_tools``, ``call_agent_read_tool`` and ``call_agent_tool``:
-    each of the last two runs only its own kind of tool, so no one tool both reads and writes."""
+    each of the last two runs only its own kind of tool, so no one tool both reads and writes.
+    Each call of the last two is kept for the Activity page (apps/cloud/agent_activity.py),
+    refused ones too."""
+    arguments = args.get("arguments") if isinstance(args.get("arguments"), dict) else {}
+
+    async def refuse(answer: str, outcome: str = agent_activity.REFUSED) -> Response:
+        if tool in (READ_CALL, WRITE_CALL):  # not list_agent_tools
+            await agent_activity.record(request.app.state, user_id, args.get("agent"), args.get("tool"), arguments, outcome, answer)
+        return JSONResponse(_rpc_result(rid, _tool_text(answer, True)))
+
     try:
         if tool == "list_agents":
             return JSONResponse(_rpc_result(rid, _tool_text(await list_agents(request, user_id))))
@@ -533,19 +561,21 @@ async def _agent_call(request: Request, user_id: str, rid: Any, tool: str, args:
         served = await _agent(request, user_id, args)
     except Exception as exc:  # noqa: BLE001 — answer the AI app, whatever happened
         logger.exception("mcp_agent_tool_failed")
-        return JSONResponse(_rpc_result(rid, _tool_text(failed(tool, exc), True)))
+        return await refuse(failed(tool, exc), agent_activity.FAILED)
     if isinstance(served, str):
-        return JSONResponse(_rpc_result(rid, _tool_text(served, True)))
+        return await refuse(served)
     name = args.get("tool")
     if not isinstance(name, str) or name not in served.box.offered:
-        return JSONResponse(_rpc_result(rid, _tool_text(UNKNOWN_TOOL.format(name=served.name, tool=name), True)))
-    arguments = args.get("arguments") if isinstance(args.get("arguments"), dict) else {}
+        return await refuse(UNKNOWN_TOOL.format(name=served.name, tool=name))
     read_only = tool == READ_CALL
     if read_only and not served.box.reads_only(name):
-        return JSONResponse(_rpc_result(rid, _tool_text(USE_WRITE.format(tool=name), True)))
+        return await refuse(USE_WRITE.format(tool=name))
     if not read_only and not served.box.writes(name, arguments):
-        return JSONResponse(_rpc_result(rid, _tool_text(USE_READ.format(tool=name), True)))
-    return _stream(request, user_id, served, rid, name, arguments, read_only)
+        return await refuse(USE_READ.format(tool=name))
+    streamed = _stream(request, user_id, served, rid, name, arguments, read_only)
+    if streamed is None:
+        return await refuse(f"The arguments are too long: at most {request.app.state.settings.mcp_arguments_max_chars} characters.")
+    return streamed
 
 
 async def _page_call(request: Request, user: User, rid: Any, tool: str, args: dict[str, Any]) -> Response:
@@ -621,10 +651,15 @@ async def mcp(request: Request) -> Response:
     # Refused by the deployment's policy (apps/cloud/extensions.py): every tool says why.
     async with request.app.state.db.sessionmaker() as session:
         refusal = await request.app.state.policy.may_use(session, user.sub)
-    if refusal is not None:
-        return JSONResponse(_rpc_result(rid, _tool_text(refusal.detail, True)))
     tool = params.get("name")
     args = params.get("arguments") if isinstance(params.get("arguments"), dict) else {}
+    if refusal is not None:
+        if tool in (READ_CALL, WRITE_CALL):
+            await agent_activity.record(
+                request.app.state, user.sub, args.get("agent"), args.get("tool"),
+                args.get("arguments") if isinstance(args.get("arguments"), dict) else {}, agent_activity.REFUSED, refusal.detail,
+            )
+        return JSONResponse(_rpc_result(rid, _tool_text(refusal.detail, True)))
     if tool in workspace_assistant.TOOL_NAMES or tool in task_runner.TOOL_NAMES or tool in tool_drafts.TOOL_NAMES:
         return await _page_call(request, user, rid, tool, args)
     if tool in AGENT_TOOL_NAMES:

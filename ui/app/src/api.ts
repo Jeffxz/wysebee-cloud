@@ -764,6 +764,33 @@ export function deleteNotification(id: string): Promise<void> {
   return authedDelete(`/api/v1/notifications/${encodeURIComponent(id)}`);
 }
 
+/** One tool an AI app ran, or tried to run, through one of the person's agents
+ * (apps/cloud/agent_activity.py): its arguments as sent, secrets redacted and long values cut
+ * (an object, or the text of one too long to keep whole), and how it ended. */
+export interface AgentToolCall {
+  id: string;
+  /** The agent, by handle. */
+  agent: string;
+  tool: string;
+  arguments: unknown;
+  outcome: "ok" | "failed" | "refused" | "timed_out";
+  /** Why it failed or was refused; null when it answered. */
+  detail: string | null;
+  /** Through the AI app's Wysebee Assistant, or a page's `wysebee.callTool`. */
+  source: "ai_app" | "page";
+  created_at: string;
+}
+
+/** Their agents' tool calls, newest first. */
+export function fetchAgentToolCalls(limit = 300): Promise<{ calls: AgentToolCall[] }> {
+  return authedGet(`/api/v1/agent-tool-calls?limit=${limit}`);
+}
+
+/** Delete these. */
+export function deleteAgentToolCalls(ids: string[]): Promise<{ deleted: number }> {
+  return authedPost("/api/v1/agent-tool-calls/delete", { ids });
+}
+
 /** The person's profile: the name they chose ("" when none) and their picture. */
 export interface Profile {
   display_name: string;

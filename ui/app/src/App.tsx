@@ -6,7 +6,6 @@ import {
   fetchMe,
   fetchTasks,
   type Task,
-  type ActivityNotification,
   type Tool,
   APP_CHANGED,
   type RemoteChangeDetail,
@@ -20,6 +19,7 @@ import { TasksNav } from "./components/TasksNav";
 import { ActivityView } from "./components/ActivityView";
 import { ActivityNav } from "./components/ActivityNav";
 import { startBrowserNotify } from "./browserNotify";
+import type { ActivityEntry } from "./activity";
 import { AgentsPage, settingsTabFromSegment as agentTabFromSegment, type SettingsTab as AgentTab } from "./components/AgentsPage";
 import { AgentsNav } from "./components/AgentsNav";
 import { AgentsList } from "./components/AgentsList";
@@ -189,7 +189,7 @@ export default function App() {
   // The person's tools the Tools page read, for its menu.
   const [toolsLibrary, setToolsLibrary] = useState<Tool[] | null>(null);
   // The notifications Activity read, for its menu.
-  const [activityItems, setActivityItems] = useState<ActivityNotification[] | null>(null);
+  const [activityItems, setActivityItems] = useState<ActivityEntry[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [meRole, setMeRole] = useState<UserRole | null>(null);
   const [meEmail, setMeEmail] = useState<string>("");

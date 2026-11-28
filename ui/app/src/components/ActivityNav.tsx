@@ -2,7 +2,7 @@ import { useTranslation } from "react-i18next";
 import { LayoutList } from "lucide-react";
 import { cn } from "@shared/cn";
 import { useAgents } from "../agents";
-import type { ActivityNotification } from "../api";
+import type { ActivityEntry } from "../activity";
 import { AgentAvatar } from "./common/AgentAvatar";
 
 // The Agents menu's look (AgentsNav.tsx): the rail's own purple, white on it.
@@ -16,7 +16,7 @@ function Count({ n }: { n: number }) {
 /**
  * The Activity page's menu (2026-11-20, the person's call: like the other pages' menus), beside
  * the rail: **All activity** (`#/activity`), then each agent that has sent the person a
- * notification — Wysebee first, then by name; one since deleted by its @handle — with how many,
+ * notification or whose tools an AI app used — Wysebee first, then by name; one since deleted by its @handle — with how many,
  * each showing only its own (`#/activity/<handle>`). The notifications are the ones the page
  * read (ActivityView's `onItems`); none until then.
  */
@@ -25,8 +25,8 @@ export function ActivityNav({
   selected,
   onSelect,
 }: {
-  /** The notifications shown on the page; null until read. */
-  items: ActivityNotification[] | null;
+  /** What the page lists — notifications and runs of tool calls; null until read. */
+  items: ActivityEntry[] | null;
   /** The agent whose notifications are shown, by handle; null for all of them. */
   selected: string | null;
   onSelect: (agent: string | null) => void;
