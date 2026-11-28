@@ -460,6 +460,10 @@ describe("the account and Connect AI app routes, passed to Wysebee Cloud", () =>
     await call("GET", "/api/v1/notifications/unread");
     await call("POST", "/api/v1/notifications/read");
     expect((await call("DELETE", "/api/v1/notifications/n1")).status).toBe(204);
+    await call("GET", "/api/v1/agent-tool-calls?limit=300");
+    await call("GET", "/api/v1/agent-tool-calls");
+    await call("POST", "/api/v1/agent-tool-calls/delete", { ids: ["c1"] });
+    await call("POST", "/api/v1/agent-tool-calls/delete");
     expect(seen).toEqual([
       "GET /api/v1/plan",
       "GET /api/v1/storage",
@@ -473,6 +477,10 @@ describe("the account and Connect AI app routes, passed to Wysebee Cloud", () =>
       "GET /api/v1/notifications/unread",
       "POST /api/v1/notifications/read {}",
       "DELETE /api/v1/notifications/n1",
+      "GET /api/v1/agent-tool-calls?limit=300",
+      "GET /api/v1/agent-tool-calls",
+      'POST /api/v1/agent-tool-calls/delete {"ids":["c1"]}',
+      "POST /api/v1/agent-tool-calls/delete {}",
     ]);
   });
 

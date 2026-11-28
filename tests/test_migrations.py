@@ -1217,3 +1217,22 @@ def test_0082_lets_wysebee_browser_chrome_take_browser_record_and_keeps_its_reco
     finally:
         command.upgrade(cfg, "head")
         engine.dispose()
+
+
+def test_0089_adds_agent_tool_calls_and_takes_it_away(migrated_db_url):
+    cfg = _alembic(migrated_db_url)
+    engine = create_engine(migrated_db_url)
+
+    def there() -> bool:
+        with engine.begin() as conn:
+            return conn.execute(text("SELECT to_regclass('agent_tool_calls') IS NOT NULL")).scalar()
+
+    try:
+        assert there()
+        command.downgrade(cfg, "0088")
+        assert not there()
+        command.upgrade(cfg, "head")
+        assert there()
+    finally:
+        command.upgrade(cfg, "head")
+        engine.dispose()

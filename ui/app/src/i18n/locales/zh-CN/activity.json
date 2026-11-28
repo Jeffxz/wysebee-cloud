@@ -1,9 +1,9 @@
 {
   "activity": {
-    "list": "通知",
+    "list": "动态",
     "new": "新",
     "empty": "暂无动态",
-    "emptyHelp": "当你的某个智能体给你发送通知时（由你的 AI 应用请求，或作为定时任务的步骤），它会显示在这里，最新的在最上面。",
+    "emptyHelp": "当你的某个智能体给你发送通知，或某个 AI 应用使用了你的智能体的工具时，会显示在这里，最新的在最上面。",
     "browser": {
       "title": "浏览器通知",
       "help": "当 Wysebee 不在前台时，以浏览器通知显示每条新通知。",
@@ -15,6 +15,20 @@
       "title": "动态",
       "all": "所有动态"
     },
-    "noneFrom": "没有来自 {{agent}} 的通知。"
+    "noneFrom": "没有来自 {{agent}} 的动态。",
+    "calls": {
+      "title_other": "使用了 {{count}} 个工具",
+      "more": "另外 {{count}} 个",
+      "unanswered_other": "{{count}} 个未运行",
+      "between": "{{from}} – {{to}}",
+      "noArguments": "无参数",
+      "fromPage": "来自页面",
+      "outcome": {
+        "ok": "完成",
+        "failed": "失败",
+        "refused": "已拒绝",
+        "timed_out": "超时"
+      }
+    }
   }
 }

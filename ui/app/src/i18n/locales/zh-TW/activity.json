@@ -1,9 +1,9 @@
 {
   "activity": {
-    "list": "通知",
+    "list": "動態",
     "new": "新",
     "empty": "尚無動態",
-    "emptyHelp": "當你的某個代理傳送通知給你時（由你的 AI 應用程式請求，或作為排程任務的步驟），它會顯示在這裡，最新的在最上面。",
+    "emptyHelp": "當你的某個代理傳送通知給你，或某個 AI 應用程式使用了你的代理的工具時，會顯示在這裡，最新的在最上面。",
     "browser": {
       "title": "瀏覽器通知",
       "help": "當 Wysebee 不在前景時，以瀏覽器通知顯示每則新通知。",
@@ -15,6 +15,20 @@
       "title": "動態",
       "all": "所有動態"
     },
-    "noneFrom": "沒有來自 {{agent}} 的通知。"
+    "noneFrom": "沒有來自 {{agent}} 的動態。",
+    "calls": {
+      "title_other": "使用了 {{count}} 個工具",
+      "more": "另外 {{count}} 個",
+      "unanswered_other": "{{count}} 個未執行",
+      "between": "{{from}} – {{to}}",
+      "noArguments": "無參數",
+      "fromPage": "來自頁面",
+      "outcome": {
+        "ok": "完成",
+        "failed": "失敗",
+        "refused": "已拒絕",
+        "timed_out": "逾時"
+      }
+    }
   }
 }

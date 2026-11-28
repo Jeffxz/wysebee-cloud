@@ -85,7 +85,7 @@ def person(migrated_db_url: str) -> Iterator[callable]:
 
     yield make
     with create_engine(migrated_db_url).begin() as conn:
-        for table in ("browser_calls", "browser_links", "user_task_runs", "task_schedules", "user_tasks", "user_notifications", "agent_tools", "user_agents", "relay_traffic", "ai_turn_counts", "cloud_config_heads", "users"):
+        for table in ("browser_calls", "browser_links", "user_task_runs", "task_schedules", "user_tasks", "user_notifications", "agent_tool_calls", "agent_tools", "user_agents", "relay_traffic", "ai_turn_counts", "cloud_config_heads", "users"):
             conn.execute(text(f"DELETE FROM {table} WHERE user_id = ANY(:u)"), {"u": made})
 
 

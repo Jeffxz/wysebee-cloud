@@ -38,6 +38,7 @@ from apps.cloud.tasks import router as tasks_router
 from apps.cloud.db import Database, raise_if_cancelled
 from apps.cloud.envelope import make_kek
 from apps.cloud.notifications import router as notifications_router
+from apps.cloud.agent_activity import router as agent_activity_router
 from apps.cloud import menu_orders, page_tools, skill_changes, task_runner, workspace_pages
 from apps.cloud.mock_auth import MockAuth, localhost_cors
 from apps.cloud.mock_auth import router as mock_auth_router
@@ -153,6 +154,7 @@ async def me(user: User = Depends(current_user)) -> dict[str, str]:
 # secret (the device link asks the policy itself). Without an extension, nothing is refused.
 paid = [Depends(extensions.require_access)]
 api.include_router(notifications_router, dependencies=paid)
+api.include_router(agent_activity_router, dependencies=paid)
 api.include_router(task_runner.router, dependencies=paid)
 api.include_router(assets_router)
 api.include_router(skill_files_router, dependencies=paid)

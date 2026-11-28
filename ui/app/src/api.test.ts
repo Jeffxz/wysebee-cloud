@@ -22,6 +22,8 @@ const CALLS: [string, () => Promise<unknown>, string, Kind][] = [
   ["fetchUnreadNotifications", () => api.fetchUnreadNotifications(), "GET /api/v1/notifications/unread", "get"],
   ["markNotificationsRead", () => api.markNotificationsRead(), "POST /api/v1/notifications/read", "post"],
   ["deleteNotification", () => api.deleteNotification("n 1"), "DELETE /api/v1/notifications/n%201", "delete"],
+  ["fetchAgentToolCalls", () => api.fetchAgentToolCalls(), "GET /api/v1/agent-tool-calls?limit=300", "get"],
+  ["deleteAgentToolCalls", () => api.deleteAgentToolCalls(["c1"]), "POST /api/v1/agent-tool-calls/delete", "post"],
   ["createTask", () => api.createTask({ name: "t" }), "POST /api/v1/tasks", "post"],
   ["discardSkillChange", () => api.discardSkillChange("s1", "c 1"), "DELETE /api/v1/skills/s1/changes/c%201", "delete"],
   ["fetchSkillRequests", () => api.fetchSkillRequests("a 1"), "GET /api/v1/agents/a%201/skill-requests", "get"],

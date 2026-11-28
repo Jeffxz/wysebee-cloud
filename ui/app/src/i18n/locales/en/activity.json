@@ -1,9 +1,9 @@
 {
   "activity": {
-    "list": "Notifications",
+    "list": "Activity",
     "new": "New",
     "empty": "No activity yet",
-    "emptyHelp": "When one of your agents sends you a notification — asked by your AI app, or as a scheduled task's step — it shows here, newest first.",
+    "emptyHelp": "When one of your agents sends you a notification, or an AI app uses one of your agents' tools, it shows here, newest first.",
     "browser": {
       "title": "Browser notifications",
       "help": "Show each new one as a notification from your browser while Wysebee isn't in front.",
@@ -15,6 +15,22 @@
       "title": "Activity",
       "all": "All activity"
     },
-    "noneFrom": "No notifications from {{agent}}."
+    "noneFrom": "No activity from {{agent}}.",
+    "calls": {
+      "title_one": "Used {{count}} tool",
+      "title_other": "Used {{count}} tools",
+      "more": "+{{count}} more",
+      "unanswered_one": "{{count}} didn't run",
+      "unanswered_other": "{{count}} didn't run",
+      "between": "{{from}} – {{to}}",
+      "noArguments": "No arguments",
+      "fromPage": "from a page",
+      "outcome": {
+        "ok": "Done",
+        "failed": "Failed",
+        "refused": "Refused",
+        "timed_out": "Timed out"
+      }
+    }
   }
 }
