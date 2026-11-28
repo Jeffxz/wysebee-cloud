@@ -3,7 +3,7 @@
 The person's call (2026-11-28): whenever an AI app uses one of the person's agents, the
 Activity page shows it — which agent, which tool, with what arguments (secrets redacted, long
 values cut) and how it ended, refused and failed calls too (apps/cloud/agent_activity.py). One
-row per call, deleted with its agent; a person keeps their newest few thousand.
+row per call, deleted with its agent; a person keeps their newest 500, none older than 30 days.
 
 Revision ID: 0089
 Revises: 0088

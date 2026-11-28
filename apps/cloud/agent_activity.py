@@ -21,11 +21,12 @@ lists and deep nesting are cut (:func:`redact`). The result is not kept — only
 did not answer, why, cut to :data:`DETAIL_MAX` characters.
 
 Calls naming no agent of the person's are not kept (there is no agent to show them under). A
-person keeps their newest :data:`KEEP`; older ones go as new ones come. Recording is best
+person keeps their newest :data:`KEEP` (500), none older than :data:`KEEP_DAYS` (30 days):
+older ones go as new ones come, in batches (:data:`TRIM_SLACK`). Recording is best
 effort: a database that cannot be written logs a warning and the AI app still gets its answer.
 
 - ``GET /agent-tool-calls?limit=`` — ``{calls: [{id, agent, tool, arguments, outcome, detail,
-  source, created_at}]}``, newest first, at most :data:`LIST_MAX`.
+  source, created_at}]}``, newest first, at most :data:`LIST_MAX`, none older than :data:`KEEP_DAYS` days.
 - ``POST /agent-tool-calls/delete`` ``{ids}`` — those are gone: ``{deleted: n}``.
 """
 
@@ -37,7 +38,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select, text
 
 from apps.cloud.agent_chat.tools import Output
 from apps.cloud.auth import User, current_user
@@ -50,7 +51,11 @@ router = APIRouter(prefix="/v1", tags=["Activity"])
 OK, FAILED, REFUSED, TIMED_OUT = "ok", "failed", "refused", "timed_out"
 AI_APP, PAGE = "ai_app", "page"
 
-KEEP = 2000
+# A person keeps their newest KEEP calls, none older than KEEP_DAYS days. Beyond KEEP, the
+# oldest go only once TRIM_SLACK more have come, so most calls are a plain insert.
+KEEP = 500
+KEEP_DAYS = 30
+TRIM_SLACK = 100
 LIST_MAX = 500
 DETAIL_MAX = 500
 TOOL_MAX = 200
@@ -113,11 +118,17 @@ def outcome_of(out: Output) -> tuple[str, str | None]:
     return (FAILED, out.text) if out.is_error else (OK, None)
 
 
+def _cutoff() -> Any:
+    """The oldest a call kept may be: :data:`KEEP_DAYS` days ago, by the database's clock."""
+    return func.now() - text(f"interval '{int(KEEP_DAYS)} days'")
+
+
 async def record(
     state: Any, user_id: str, agent: Any, tool: Any, arguments: Any, outcome: str, detail: str | None = None, source: str = AI_APP
 ) -> None:
     """Keep one call through the person's agent @``agent`` (by handle; none such: not kept),
-    dropping their oldest beyond :data:`KEEP`. Never raises."""
+    then dropping their calls older than :data:`KEEP_DAYS` days and, once they have
+    :data:`TRIM_SLACK` more than :data:`KEEP`, their oldest beyond it. Never raises."""
     from apps.cloud import agents
 
     if not isinstance(agent, str) or not agent.strip():
@@ -134,8 +145,12 @@ async def record(
                 detail=_cut(detail, DETAIL_MAX) if detail else None, source=source,
             ))
             await session.flush()
-            kept = select(AgentToolCall.id).where(AgentToolCall.user_id == user_id).order_by(AgentToolCall.created_at.desc(), AgentToolCall.id.desc()).limit(KEEP)
-            await session.execute(delete(AgentToolCall).where(AgentToolCall.user_id == user_id, AgentToolCall.id.not_in(kept)))
+            # Both by the (user_id, created_at) index: usually nothing to delete.
+            await session.execute(delete(AgentToolCall).where(AgentToolCall.user_id == user_id, AgentToolCall.created_at < _cutoff()))
+            held = await session.scalar(select(func.count()).select_from(AgentToolCall).where(AgentToolCall.user_id == user_id))
+            if (held or 0) > KEEP + TRIM_SLACK:
+                kept = select(AgentToolCall.id).where(AgentToolCall.user_id == user_id).order_by(AgentToolCall.created_at.desc(), AgentToolCall.id.desc()).limit(KEEP)
+                await session.execute(delete(AgentToolCall).where(AgentToolCall.user_id == user_id, AgentToolCall.id.not_in(kept)))
             await session.commit()
     except Exception as exc:  # noqa: BLE001 — a record must never cost the AI app its answer
         logger.warning("agent_tool_call_record_failed: %s", type(exc).__name__)
@@ -147,7 +162,7 @@ async def list_calls(request: Request, limit: int = 200, user: User = Depends(cu
     async with request.app.state.db.sessionmaker() as session:
         rows = (await session.execute(
             select(AgentToolCall, UserAgent.name).join(UserAgent, UserAgent.agent_id == AgentToolCall.agent_id)
-            .where(AgentToolCall.user_id == user.sub)
+            .where(AgentToolCall.user_id == user.sub, AgentToolCall.created_at >= _cutoff())
             .order_by(AgentToolCall.created_at.desc(), AgentToolCall.id.desc()).limit(limit)
         )).all()
     return {"calls": [

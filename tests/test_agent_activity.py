@@ -294,14 +294,21 @@ def test_the_newest_are_kept_deleted_by_id_and_with_their_agent(client: TestClie
     _agent(client, me, "desk", {"label": "Desk"})
     state = client.app.state
     monkeypatch.setattr(agent_activity, "KEEP", 3)
+    monkeypatch.setattr(agent_activity, "TRIM_SLACK", 2)
 
-    async def some() -> None:
-        for n in range(5):
-            await agent_activity.record(state, user, "desk", f"t{n}", {"n": n}, "ok")
+    async def some(n: int) -> None:
+        for k in range(n):
+            await agent_activity.record(state, user, "desk", f"t{k}", {"n": k}, "ok")
+
+    # Up to KEEP + TRIM_SLACK, nothing goes: the oldest go in a batch.
+    client.portal.call(some, 5)
+    assert len(_calls(client, me)) == 5
+
+    async def wysebee() -> None:
         # Wysebee's own, made when it has no row yet.
         await agent_activity.record(state, user, "wysebee", "send_notification", None, "ok")
 
-    client.portal.call(some)
+    client.portal.call(wysebee)
     calls = _calls(client, me)
     assert [c["tool"] for c in calls] == ["send_notification", "t4", "t3"] and calls[0]["arguments"] == {}
     assert len(client.get("/api/v1/agent-tool-calls?limit=1", headers=me).json()["calls"]) == 1
@@ -316,3 +323,36 @@ def test_the_newest_are_kept_deleted_by_id_and_with_their_agent(client: TestClie
     assert [c["agent"] for c in _calls(client, me)] == ["wysebee"]
     with create_engine(migrated_db_url).connect() as conn:
         assert conn.execute(text("SELECT count(*) FROM agent_tool_calls WHERE user_id = :u"), {"u": user}).scalar() == 1
+
+
+@needs_db
+def test_none_older_than_thirty_days_is_shown_or_kept(client: TestClient, me: dict[str, str], migrated_db_url):  # noqa: F811
+    user = me["X-Test-User"]
+    _agent(client, me, "desk", {"label": "Desk"})
+    state = client.app.state
+
+    async def one(tool: str) -> None:
+        await agent_activity.record(state, user, "desk", tool, {}, "ok")
+
+    client.portal.call(one, "old")
+    client.portal.call(one, "recent")
+    engine = create_engine(migrated_db_url)
+
+    def age(tool: str, days: int) -> None:
+        with engine.begin() as conn:
+            conn.execute(text(f"UPDATE agent_tool_calls SET created_at = now() - interval '{days} days' WHERE user_id = :u AND tool = :t"), {"u": user, "t": tool})
+
+    def held() -> list[str]:
+        with engine.connect() as conn:
+            return sorted(r.tool for r in conn.execute(text("SELECT tool FROM agent_tool_calls WHERE user_id = :u"), {"u": user}))
+
+    try:
+        age("old", 31)
+        age("recent", 29)
+        # Past thirty days: not shown, even before it goes.
+        assert [c["tool"] for c in _calls(client, me)] == ["recent"] and held() == ["old", "recent"]
+        # Gone with the next call.
+        client.portal.call(one, "new")
+        assert held() == ["new", "recent"]
+    finally:
+        engine.dispose()
