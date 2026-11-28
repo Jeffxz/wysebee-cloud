@@ -1167,6 +1167,30 @@ def test_0081_lets_wysebee_browser_chrome_take_browser_mock(migrated_db_url):
         engine.dispose()
 
 
+def test_0088_lets_wysebee_browser_chrome_take_browser_end_task(migrated_db_url):
+    cfg = _alembic(migrated_db_url)
+    engine = create_engine(migrated_db_url)
+
+    def ops() -> dict:
+        with engine.begin() as conn:
+            return {r.key: r.ops for r in conn.execute(text("SELECT key, ops FROM agent_types"))}
+
+    try:
+        now = ops()
+        assert now["wysebee-browser-chrome"].count("browser_end_task") == 1
+        assert not any("browser_end_task" in v for k, v in now.items() if k != "wysebee-browser-chrome")
+        command.downgrade(cfg, "0087")
+        assert "browser_end_task" not in ops()["wysebee-browser-chrome"]
+        # Upgraded twice: added once.
+        command.upgrade(cfg, "0088")
+        command.downgrade(cfg, "0087")
+        command.upgrade(cfg, "head")
+        assert ops() == now
+    finally:
+        command.upgrade(cfg, "head")
+        engine.dispose()
+
+
 def test_0082_lets_wysebee_browser_chrome_take_browser_record_and_keeps_its_recordings(migrated_db_url):
     cfg = _alembic(migrated_db_url)
     engine = create_engine(migrated_db_url)

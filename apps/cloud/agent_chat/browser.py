@@ -13,6 +13,12 @@ the cloud**: ``record`` is never asked for. (``browser_record``, the scenario vi
 another thing: the extension films the tab and uploads the video itself —
 apps/cloud/browser_recordings.py.)
 
+``browser_end_task`` (2026-11-28) is the one tool that is more than its op: the AI app calls
+it once its whole task is over, the extension takes away what the agent left showing (the
+red dot, the debugger's bar), and the agent leaves the person a notification on the Activity
+page saying so (:func:`end_task`) — sent even when the browser cannot be reached, which the
+answer says.
+
 **The extension is the authority, not this module**: it decides per site and per action
 whether to run, ask the person, or refuse, and a refusal comes back as an ordinary result
 the model can read. Nothing here widens what it permits.
@@ -50,10 +56,18 @@ READ_ONLY = frozenset({
     "browser_network", "browser_network_body", "browser_inspect", "browser_audit", "browser_performance",
 })
 
+END_TASK = "browser_end_task"
+# The notification browser_end_task leaves on the Activity page.
+END_TASK_TITLE = "Task finished"
+END_TASK_SUMMARY_MAX = 2000
+
 # One op on the agent's link: ``(op, args, timeout_seconds)`` →
 # ``{"ok": True, "result"}`` or ``{"ok": False, "error", "unavailable"}``
 # (browser_links.run_op).
 Run = Callable[[str, dict, float], Awaitable[dict]]
+# Leaves the person a notification from the agent: ``(title, body)`` -> what came of it
+# (apps/cloud/notifications.py ``from_agent``).
+Notify = Callable[[str, str], Awaitable[Output]]
 
 
 @lru_cache
@@ -120,6 +134,7 @@ _WHAT = {
     "browser_reload": "reload",
     "browser_mock": "fake network responses",
     "browser_record": "record the tab",
+    "browser_end_task": "end the task",
 }
 
 
@@ -239,3 +254,31 @@ async def call(run: Run | None, name: str, arguments: Any) -> Output:
         out = Output(_dumps(res))
     out.text = truncate(out.text)
     return out
+
+
+async def end_task(run: Run | None, arguments: Any, notify: Notify) -> Output:
+    """``browser_end_task``: the extension takes away what the agent left showing (best effort:
+    a browser that is closed, or an extension too old to know the op, is said in the answer),
+    and the agent's notification that the task ended goes to the Activity page all the same."""
+    tool = find(END_TASK)
+    assert tool is not None
+    try:
+        args = prepare_args(tool, arguments)
+    except ValueError as e:
+        return Output(str(e), True)
+    summary = args["summary"].strip() if isinstance(args["summary"], str) else ""
+    if len(summary) > END_TASK_SUMMARY_MAX:
+        return Output(f"The summary is too long: at most {END_TASK_SUMMARY_MAX} characters.", True)
+    if run is None:
+        cleared: Any = {"error": "browser_unavailable", "message": "This agent has no browser now: nothing was taken off its pages."}
+    else:
+        answer = await run(END_TASK, {}, CALL_TIMEOUT)
+        if answer.get("ok"):
+            cleared = answer.get("result")
+        else:
+            code = "browser_unavailable" if answer.get("unavailable") else "browser_error"
+            cleared = {"error": code, "message": f"Could not {what(END_TASK)}: {answer.get('error') or ''}"}
+    sent = await notify(END_TASK_TITLE, summary)
+    if sent.is_error:
+        return Output(f"{_dumps({'browser': cleared})}\nThe notification was not sent: {sent.text}", True)
+    return Output(truncate(_dumps({"browser": cleared, "notification": sent.text})))
