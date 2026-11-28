@@ -19,9 +19,11 @@
     "calls": {
       "title_one": "{{count}} outil utilisé",
       "title_other": "{{count}} outils utilisés",
+      "title_many": "{{count}} outils utilisés",
       "more": "+{{count}} de plus",
       "unanswered_one": "{{count}} non exécuté",
       "unanswered_other": "{{count}} non exécutés",
+      "unanswered_many": "{{count}} non exécutés",
       "between": "{{from}} – {{to}}",
       "noArguments": "Aucun argument",
       "fromPage": "depuis une page",
