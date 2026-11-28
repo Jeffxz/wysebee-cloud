@@ -94,7 +94,7 @@ production) has the same:
 
 | `id` | `key` | `name` | `link_field` | `ops` | `tool_kinds` |
 |---|---|---|---|---|---|
-| `6f1c3f7e-0b8a-4c51-9a8e-1d3b2f4a5c01` | `wysebee-browser-chrome` | Wysebee Chrome Agent | `browser_link` | `ping`, `browser_tabs`, `browser_activate`, `browser_snapshot`, `browser_screenshot`, `browser_navigate`, `browser_click`, `browser_type`, `browser_open_tab`, `browser_close_tab`, `browser_scroll`, `browser_drag`, `browser_mouse`, `browser_bookmarks`, `browser_console`, `browser_network`, `browser_network_body`, `browser_evaluate`, `browser_viewport`, `browser_inspect`, `browser_audit`, `browser_performance`, `browser_reload`, `browser_mock` (migration 0081), `browser_record` (migration 0082), `recording_saved` | `browser`, `devtools`, `gmail`, `calendar`, `travel`, `news`, `website` |
+| `6f1c3f7e-0b8a-4c51-9a8e-1d3b2f4a5c01` | `wysebee-browser-chrome` | Wysebee Chrome Agent | `browser_link` | `ping`, `browser_tabs`, `browser_activate`, `browser_snapshot`, `browser_screenshot`, `browser_navigate`, `browser_click`, `browser_type`, `browser_open_tab`, `browser_close_tab`, `browser_scroll`, `browser_drag`, `browser_mouse`, `browser_bookmarks`, `browser_console`, `browser_network`, `browser_network_body`, `browser_evaluate`, `browser_viewport`, `browser_inspect`, `browser_audit`, `browser_performance`, `browser_reload`, `browser_mock` (migration 0081), `browser_record` (migration 0082), `browser_end_task` (migration 0088), `recording_saved` | `browser`, `devtools`, `gmail`, `calendar`, `travel`, `news`, `website` |
 | `6f1c3f7e-0b8a-4c51-9a8e-1d3b2f4a5c02` | `wysebee-osx` | Wysebee OSX Agent | `mac_link` | `ping`, `local_run`, `skill_run`, `folder_call`, `program_run`, `screen_screenshot`, `screen_action`, `dev_shell`, `dev_job`, `dev_file`, `android_dev`, `ios_dev` | `local`, `folder`, `sqlite`, `skill_scripts`, `any_program`, `screen`, `developer`, `android_toolkit`, `ios_toolkit` |
 | `6f1c3f7e-0b8a-4c51-9a8e-1d3b2f4a5c04` | `wysebee-windows` | Wysebee Windows Agent | `mac_link` | `ping`, `local_run`, `skill_run`, `folder_call`, `program_run`, `screen_screenshot`, `screen_action`, `dev_shell`, `dev_job`, `dev_file`, `android_dev` | `local`, `folder`, `sqlite`, `skill_scripts`, `any_program`, `screen`, `developer`, `android_toolkit` |
 
@@ -250,7 +250,8 @@ what its `res` frame carried, so the tools above it did not change:
 `browser_close_tab`, `browser_scroll`, `browser_drag`, `browser_mouse`,
 `browser_bookmarks`, `browser_console`, `browser_network`, `browser_network_body`,
 `browser_evaluate`, `browser_viewport`, `browser_inspect`, `browser_audit`,
-`browser_performance`, `browser_reload`, `browser_mock`, `browser_record`, `recording_saved`.
+`browser_performance`, `browser_reload`, `browser_mock`, `browser_record`, `browser_end_task`,
+`recording_saved`.
 
 `browser_mock` (2026-11-19, migration 0081; a web development tool, `devtools` kind) fakes
 network responses on a tab through the Chrome DevTools Fetch domain, for testing how the app
@@ -293,6 +294,19 @@ was filmed until then is still saved. **The video never travels in a call's resu
 extension saves it to Downloads and, when paired and the person has turned on "Also upload
 each video to Wysebee" (`uploadRecordings`, off by default; "off" otherwise), uploads it
 itself (below).
+
+`browser_end_task` (2026-11-28, migration 0088; a plain `browser` tool) is what the AI app
+calls once its whole task is finished. The op takes no args (the cloud sends `{}`) and never
+asks: the extension takes the red dot off every tab it was drawn on and lets the debugger go
+of every tab it holds (its bar closes; faked responses, console and network logging and a
+changed viewport end) — except a tab being filmed, whose recording runs on until
+`browser_record` stops it. Result `{ended: true, pointer_removed_from: [tab ids],
+debugger_released_from: [tab ids], recordings_running: [...], note?}`. The tool takes
+`{summary?}` (at most 2000 characters), which stays in the cloud: after the op — answered,
+refused or unreachable, an extension too old to know the op included — the agent leaves the
+person a notification on the Activity page, "Task finished" with the summary as its body
+(apps/cloud/agent_chat/browser.py `end_task`). The tool's answer is `{browser: <the result,
+or {error, message}>, notification}`.
 
 (`configure` and `shutdown` are gone: the extension follows the browser's language and the
 computer's look, and there is no host to stop. `record: true` in the args still asks for a

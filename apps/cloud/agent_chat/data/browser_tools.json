@@ -523,6 +523,30 @@
       }
     },
     {
+      "name": "browser_end_task",
+      "pack": "browser",
+      "description": "Say that your whole task in the person's browser is finished: call it once, at the very\nend, after your last browser action (not between steps).\n\nIt takes away what you left showing: the red dot that marks your mouse goes from every\ntab it was drawn on, and the debugger lets go of every tab it held, so Chrome's\n\"started debugging this browser\" bar closes and faked responses, console/network logging\nand a changed viewport end. A recording keeps running: stop it with browser_record\n(action stop) first. Never asks, and is harmless when nothing is left showing.\n\nIt also leaves the person a notification from this agent on Wysebee's Activity page\nsaying the task ended, with `summary` as its details when given.\n\nReturns {browser: {ended, pointer_removed_from, debugger_released_from,\nrecordings_running, note?} or {error, message} when the browser could not be reached,\nnotification}.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "summary": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "What was done, in a sentence or a few (Markdown, at most 2000 characters): the notification's details."
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
       "name": "browser_console",
       "pack": "devtools",
       "description": "Read a tab's console: console.log/warn/error output, uncaught exceptions, and\nthe browser's own messages (failed loads, CSP violations, deprecations).\n\nThe first developer-tool call on a tab starts recording it, so messages logged\nearlier may be missing — call browser_reload to capture a page from its start.\nRecording carries on across navigations in that tab until it has been idle for\nten minutes. Chrome shows a \"debugging this browser\" bar on the tab meanwhile.",

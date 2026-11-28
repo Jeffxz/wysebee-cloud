@@ -146,14 +146,15 @@ MAX_OFFERS = 5
 # What a driver could ask of the browser before agent types — the Wysebee Chrome Agent type's
 # seeded `ops` (migration 0050), which its row now says: the old link's BROWSER_OPS, less
 # `configure` and `shutdown` (docs/protocol/browser-extension.md, "Driving the browser"); `browser_mock` since
-# migration 0081, `browser_record` since 0082.
+# migration 0081, `browser_record` since 0082, `browser_end_task` since 0088.
 OPS = frozenset({
     "ping", "browser_tabs", "browser_activate", "browser_snapshot", "browser_screenshot",
     "browser_navigate", "browser_click", "browser_type", "browser_open_tab",
     "browser_close_tab", "browser_scroll", "browser_drag", "browser_mouse",
     "browser_bookmarks", "browser_console", "browser_network", "browser_network_body",
     "browser_evaluate", "browser_viewport", "browser_inspect", "browser_audit",
-    "browser_performance", "browser_reload", "browser_mock", "browser_record", "recording_saved",
+    "browser_performance", "browser_reload", "browser_mock", "browser_record", "browser_end_task",
+    "recording_saved",
 })
 # An agent's handle, how many a person may have, its label's length, and handles kept back.
 MAX_HANDLE = 30

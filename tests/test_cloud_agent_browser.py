@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 
 from apps.cloud import browser_links
 from apps.cloud.agent_chat import browser
+from apps.cloud.agent_chat.tools import Output
 from tests.cloud_agent_fixtures import _agent, _agents, _box, _call, _config, _offered, _save_config, client, me  # noqa: F401 — fixtures
 from tests.conftest import needs_db
 from tests.test_browser_links import BASE, Browser, Extension
@@ -37,7 +38,7 @@ def fake(answers: dict, seen: list | None = None) -> browser.Run:
 
 def test_the_tools_are_the_desktops_own() -> None:
     names = [t["name"] for t in browser.catalog()]
-    assert len(names) == 24 and len(set(names)) == 24
+    assert len(names) == 25 and len(set(names)) == 25
     # Every one is an op the link takes.
     assert set(names) <= browser_links.OPS
     assert browser_links.OPS - set(names) == {"ping", "recording_saved"}
@@ -52,12 +53,12 @@ def test_an_agent_gets_them_only_with_a_paired_browser_and_access_on() -> None:
     assert browser.tools_for({"browser_link": 5}) == [] and browser.tools_for({"browser_link": "  "}) == []
     assert (browser.paired({"browser_link": f" {LINK} ", "browser_access": False}), browser.link_of({"browser_link": LINK, "browser_access": False})) == (LINK, "")
     plain = browser.tools_for({"browser_link": LINK})
-    assert [t["name"] for t in plain] == [t["name"] for t in browser.catalog() if t["pack"] == "browser"] and len(plain) == 14
+    assert [t["name"] for t in plain] == [t["name"] for t in browser.catalog() if t["pack"] == "browser"] and len(plain) == 15
     assert all(set(t) == {"name", "description", "input_schema"} for t in plain)
     # The web development tools only when switched on.
     assert browser.tools_for({"browser_link": LINK, "browser_devtools": "yes"}) == plain
     dev = browser.tools_for({"browser_link": LINK, "browser_access": True, "browser_devtools": True})
-    assert len(dev) == 24 and {"browser_console", "browser_evaluate", "browser_reload", "browser_mock"} <= {t["name"] for t in dev}
+    assert len(dev) == 25 and {"browser_console", "browser_evaluate", "browser_reload", "browser_mock"} <= {t["name"] for t in dev}
     assert "browser_mock" not in {t["name"] for t in plain} and browser.find("browser_mock")["pack"] == "devtools"
 
 
@@ -199,6 +200,49 @@ def test_browser_record_films_a_scenario_with_any_browser() -> None:
     assert "browser_record" in browser_links.OPS and "browser_record" not in browser.READ_ONLY
 
 
+def test_browser_end_task_takes_the_pointer_away_and_tells_the_person() -> None:
+    tool = browser.find("browser_end_task")
+    # The plain browser pack: every agent with a browser has it; it acts, so never read-only.
+    assert tool["pack"] == "browser" and "browser_end_task" in {t["name"] for t in browser.tools_for({"browser_link": LINK})}
+    assert "browser_end_task" in browser_links.OPS and "browser_end_task" not in browser.READ_ONLY
+    assert set(tool["input_schema"]["properties"]) == {"summary"} and not tool["input_schema"].get("required")
+    for words in ("call it once, at the very\nend", "red dot", "A recording keeps running", "Never asks", "harmless", "Activity page"):
+        assert words in tool["description"], words
+    sent: list = []
+
+    async def notify(title: str, body: str) -> Output:
+        sent.append((title, body))
+        return Output("Sent from @scout: it shows on the person's Activity page in Wysebee.")
+
+    seen: list = []
+    cleared = {"ended": True, "pointer_removed_from": [3], "debugger_released_from": [], "recordings_running": []}
+    link = fake({"browser_end_task": {"ok": True, "result": cleared}}, seen)
+    out = run(browser.end_task(link, {"summary": "  Booked the table.  "}, notify))
+    # The op goes with no arguments (the summary is the notification's, not the browser's).
+    assert seen == [("browser_end_task", {}, 90.0)] and sent == [("Task finished", "Booked the table.")]
+    assert (json.loads(out.text), out.is_error) == ({"browser": cleared, "notification": "Sent from @scout: it shows on the person's Activity page in Wysebee."}, False)
+    # No summary: a notification all the same, with no details.
+    run(browser.end_task(link, {}, notify))
+    assert sent[-1] == ("Task finished", "")
+    # A browser that cannot be reached, refuses, or has no link: still notified, and said.
+    link = fake({"browser_end_task": {"ok": False, "error": "The browser is closed.", "unavailable": True}})
+    assert json.loads(run(browser.end_task(link, {}, notify)).text)["browser"] == {"error": "browser_unavailable", "message": "Could not end the task: The browser is closed."}
+    link = fake({"browser_end_task": {"ok": False, "error": "Unknown operation browser_end_task.", "unavailable": False}})
+    assert json.loads(run(browser.end_task(link, {}, notify)).text)["browser"]["error"] == "browser_error"
+    out = run(browser.end_task(None, {}, notify))
+    assert json.loads(out.text)["browser"]["error"] == "browser_unavailable" and len(sent) == 5
+    # Bad arguments, or a summary too long: refused before anything is done.
+    assert run(browser.end_task(link, {"title": "x"}, notify)).is_error
+    assert run(browser.end_task(link, {"summary": "x" * 2001}, notify)).text == "The summary is too long: at most 2000 characters."
+    assert len(sent) == 5
+
+    async def refused(title: str, body: str) -> Output:
+        return Output("Give a 'title': one line of text.", True)
+
+    out = run(browser.end_task(None, {}, refused))
+    assert out.is_error and out.text.endswith("The notification was not sent: Give a 'title': one line of text.")
+
+
 # --- its tools --------------------------------------------------------------------------------------
 
 
@@ -248,13 +292,34 @@ def test_the_paired_browser_is_driven_and_its_pictures_come_back(client: TestCli
 
 
 @needs_db
+def test_ending_the_task_clears_the_browser_and_leaves_a_notification_from_the_agent(client: TestClient, me: dict[str, str], monkeypatch) -> None:
+    asked: list = []
+
+    async def link(state, user_id, link_id, op, args, *, agent=None, timeout_seconds=None):
+        asked.append((op, args))
+        return {"ok": True, "result": {"ended": True, "pointer_removed_from": [7], "debugger_released_from": [], "recordings_running": []}}
+
+    monkeypatch.setattr(browser_links, "run_op", link)
+    _paired(client, me, "Closer")
+    box = _box(client, me, "closer")
+    assert "browser_end_task" in box.offered and not box.reads_only("browser_end_task")
+    assert any("call browser_end_task once" in n for n in box.notes)
+    out = _call(client, me, "closer", "browser_end_task", {"summary": "Filled in the **form**."})
+    assert asked == [("browser_end_task", {})] and not out.is_error
+    said = json.loads(out.text)
+    assert said["browser"]["pointer_removed_from"] == [7] and said["notification"].startswith("Sent from @closer")
+    notes = client.get("/api/v1/notifications", headers=me).json()["notifications"]
+    assert [(n["title"], n["body"], n["agent"]) for n in notes][:1] == [("Task finished", "Filled in the **form**.", "closer")]
+
+
+@needs_db
 def test_the_web_development_tools_come_with_their_switch_and_none_with_access_off(client: TestClient, me: dict[str, str], monkeypatch) -> None:
     async def link(state, user_id, link_id, op, args, *, agent=None, timeout_seconds=None):
         return {"ok": True, "result": {"entries": []}}
 
     monkeypatch.setattr(browser_links, "run_op", link)
     _paired(client, me, "Dev", browser_devtools=True)
-    assert len(_offered(client, me, "dev")) == 25  # with send_notification, every agent's
+    assert len(_offered(client, me, "dev")) == 26  # with send_notification, every agent's
     assert _call(client, me, "dev", "browser_console").text == '{"entries":[]}'
     # Browser access off: no browser tool is offered, and one called anyway is refused.
     _paired(client, me, "Off", browser_access=False, browser_devtools=True)
