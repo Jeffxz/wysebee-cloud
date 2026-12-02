@@ -128,7 +128,12 @@ export async function signIn(): Promise<User | null> {
     // `connection` (WYSEBEE_AUTH_CONNECTION, e.g. "email") sends every sign-in to that one.
     extraQueryParams: { ...(audience ? { audience } : {}), ...(connection ? { connection } : {}) },
     userStore: new WebStorageStateStore({ store: window.localStorage }),
-    automaticSilentRenew: true,
+    // Renewed in the background by renew() below, not oidc-client's own renewer, which would
+    // race this page's requests for the same refresh token.
+    automaticSilentRenew: false,
+  });
+  manager.events.addAccessTokenExpiring(() => {
+    void renew(BACKGROUND_RENEW_BELOW_SECONDS).catch(signInAgainIfRefused);
   });
 
   const params = new URLSearchParams(window.location.search);
@@ -142,7 +147,7 @@ export async function signIn(): Promise<User | null> {
   let user = await manager.getUser();
   if (user?.expired) {
     try {
-      user = await manager.signinSilent();
+      user = await renew();
     } catch {
       user = null;
     }
@@ -155,14 +160,87 @@ export async function signIn(): Promise<User | null> {
   });
 }
 
-/** A current access token, renewed when it is about to expire. */
+/** An access token with less than this left is renewed before it is used. */
+const RENEW_BELOW_SECONDS = 30;
+/** The background renewal (oidc-client says "expiring" 60 s ahead) leaves alone only a token
+ * with more than this left: one another tab has just renewed. */
+const BACKGROUND_RENEW_BELOW_SECONDS = 120;
+
+/** The renewal in progress in this page, which every caller waits for. */
+let renewing: Promise<User | null> | null = null;
+/** Set once this page is leaving to sign in again. */
+let leaving: Promise<void> | null = null;
+
+/**
+ * Renew the access token with the refresh token — one renewal at a time. Refresh Token
+ * Rotation makes each refresh token good for one use: a second request with the same one
+ * is refused, and Auth0 then revokes the new one too, signing the person out. So the
+ * requests a page starts at once share this page's renewal, and pages in other tabs (the
+ * same stored session) wait their turn on a Web Lock; inside it, a token another caller
+ * has just renewed — one with `below` seconds or more left — is used as it is. `below`
+ * Infinity renews even a token that looks current (the API refused it).
+ */
+function renew(below = RENEW_BELOW_SECONDS): Promise<User | null> {
+  // Already refused and on the way to sign in: not one more request with that token.
+  if (leaving) return signInAgain();
+  if (!renewing) {
+    const m = manager!;
+    renewing = withRenewLock(async () => {
+      const stored = await m.getUser();
+      if (stored && (stored.expires_in ?? 0) >= below) return stored;
+      return m.signinSilent();
+    }).finally(() => {
+      renewing = null;
+    });
+  }
+  return renewing;
+}
+
+async function withRenewLock<T>(fn: () => Promise<T>): Promise<T> {
+  // Web Locks are in every current browser; without them (an older one), unlocked.
+  const locks = navigator.locks as LockManager | undefined;
+  return locks ? await locks.request("wysebee.token-renewal", fn) : fn();
+}
+
+/** Whether Auth0 refused to renew (the refresh token is no longer good), rather than the
+ * renewal not getting through (offline, a timeout), which a later try may fix. */
+function refused(e: unknown): boolean {
+  return e instanceof Error && e.name === "ErrorResponse";
+}
+
+/** The session is over: forget it and go and sign in again, back to the same place. Never
+ * resolves — the page is leaving. */
+function signInAgain(): Promise<never> {
+  if (!leaving) {
+    const m = manager!;
+    const state: SignInState = { hash: window.location.hash };
+    leaving = (async () => {
+      await m.removeUser();
+      await m.signinRedirect({ state });
+    })();
+  }
+  return leaving.then(() => new Promise<never>(() => {}));
+}
+
+function signInAgainIfRefused(e: unknown): void {
+  if (refused(e)) void signInAgain();
+}
+
+/** A current access token, renewed when it is about to expire. When Auth0 refuses to renew
+ * it, the session is over: this never resolves and the page goes to sign in again. */
 export async function accessToken(): Promise<string> {
   // A self-hosted server: its token, or a placeholder it does not check.
   if (selfHosted()) return storedToken() || "none";
   if (!manager) throw new Error("Not signed in");
+  if (leaving) return signInAgain();
   let user = await manager.getUser();
-  if (!user || (user.expires_in ?? 0) < 30) {
-    user = await manager.signinSilent();
+  if (!user || (user.expires_in ?? 0) < RENEW_BELOW_SECONDS) {
+    try {
+      user = await renew();
+    } catch (e) {
+      if (refused(e)) return signInAgain();
+      throw e;
+    }
   }
   if (!user) throw new Error("Not signed in");
   return user.access_token;
@@ -177,11 +255,9 @@ export async function reauthenticate(): Promise<void> {
   }
   if (!manager) return;
   try {
-    await manager.signinSilent();
+    await renew(Infinity);
   } catch {
-    const state: SignInState = { hash: window.location.hash };
-    await manager.removeUser();
-    await manager.signinRedirect({ state });
+    await signInAgain();
   }
 }
 

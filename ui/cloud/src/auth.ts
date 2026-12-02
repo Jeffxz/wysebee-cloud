@@ -101,3 +101,10 @@ export function completeSignIn(): Promise<User> {
   if (!manager) return Promise.reject(new Error("Sign-in is not configured"));
   return manager.signinRedirectCallback();
 }
+
+/** Whether a failed sign-in was the person backing out at Auth0 (`access_denied`). The code
+ * is in the error's `error`: oidc-client-ts's ErrorResponse takes its message from
+ * `error_description` when there is one, and Auth0 always sends one. */
+export function wasCancelled(e: unknown): boolean {
+  return typeof e === "object" && e !== null && (e as { error?: unknown }).error === "access_denied";
+}

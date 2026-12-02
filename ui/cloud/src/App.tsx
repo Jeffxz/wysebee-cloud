@@ -3,7 +3,7 @@ import type { User } from "oidc-client-ts";
 import { LogIn } from "lucide-react";
 import { loadConfig } from "./config";
 import { identify, initAnalytics, track, trackPage } from "./analytics";
-import { CALLBACK_PATH, type SignInState, completeSignIn, currentUser, initAuth, intentOf, signIn } from "./auth";
+import { CALLBACK_PATH, type SignInState, completeSignIn, currentUser, initAuth, intentOf, signIn, wasCancelled } from "./auth";
 
 /** Where a signed-in person goes: the web app with their cloud tasks. */
 const APP_PATH = "/app/";
@@ -45,9 +45,9 @@ export default function App() {
           identify(signedIn.access_token);
           track(intent === "sign_up" ? "Signed Up" : "Signed In");
         } catch (e) {
-          const reason = e instanceof Error ? e.message : String(e);
-          setError(reason.includes("access_denied") ? null : "Sign-in didn't finish. Please try again.");
-          track("Sign In Failed", { cancelled: reason.includes("access_denied") });
+          const cancelled = wasCancelled(e);
+          setError(cancelled ? null : "Sign-in didn't finish. Please try again.");
+          track("Sign In Failed", { cancelled });
           returned = true;
         }
         window.history.replaceState(null, "", "/");
