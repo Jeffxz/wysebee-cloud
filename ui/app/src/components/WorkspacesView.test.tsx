@@ -223,9 +223,15 @@ describe("WorkspacesView", () => {
     await waitFor(() => expect(toastError).toHaveBeenCalledWith("Workspace not found."));
   });
 
-  it("edits a file, previews it, saves it and deletes it", async () => {
+  it("opens a file on its preview, edits it, saves it and deletes it", async () => {
     const { onOpen, f } = setup({ workspace: "p1", file: "README.md" });
-    const text = await screen.findByRole("textbox", { name: "The text of README.md" });
+    // A markdown file opens on its Preview; Edit opens the text to change it.
+    expect(await screen.findByRole("heading", { name: "Docs" })).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "Preview" }).getAttribute("aria-selected")).toBe("true");
+    expect(screen.queryByRole("textbox", { name: "The text of README.md" })).toBeNull();
+    expect(screen.getAllByRole("tab").map((tab) => tab.getAttribute("aria-label"))).toEqual(["Preview", "Edit", "Page"]);
+    await userEvent.click(screen.getByRole("tab", { name: "Edit" }));
+    const text = screen.getByRole("textbox", { name: "The text of README.md" });
     const save = screen.getByRole("button", { name: "Save" });
     expect((save as HTMLButtonElement).disabled).toBe(true);
     expect(hasUnsavedWorkspaceEdits()).toBe(false);
@@ -357,7 +363,7 @@ describe("WorkspacesView", () => {
 
   it("says why a file could not be deleted", async () => {
     setup({ workspace: "p1", file: "README.md" }, { "DELETE /api/v1/workspaces/p1/files/README.md": reply(500, { detail: "Boom." }) });
-    await screen.findByRole("textbox", { name: "The text of README.md" });
+    await screen.findByRole("heading", { name: "Docs" });
     vi.spyOn(dialogs, "confirm").mockResolvedValue(true);
     const toastError = vi.spyOn(toast, "error");
     await userEvent.click(screen.getByRole("button", { name: "Delete this file" }));
@@ -394,9 +400,9 @@ describe("WorkspacesView", () => {
     });
     await act(() => loadWorkspaces());
     rerender(<WorkspacesView {...props} file="README.md" />);
-    await screen.findByDisplayValue("# Docs");
+    await screen.findByRole("heading", { name: "Docs" });
     await act(async () => answer({ path: "slow.md", content: "late", size: 4 }));
-    expect(screen.queryByDisplayValue("late")).toBeNull();
+    expect(screen.queryByText("late")).toBeNull();
     rerender(<WorkspacesView {...props} file="slow-fail.md" />);
     rerender(<WorkspacesView {...props} file="README.md" />);
     await act(async () => answer(reply(500, { detail: "late failure" })));

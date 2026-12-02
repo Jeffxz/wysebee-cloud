@@ -366,8 +366,15 @@ function Overview({
   );
 }
 
-/** One file: its text, edited or previewed as markdown, saved to Wysebee Cloud. A `.html` file
- * is a page made directly (2026-11-27): it opens on its Page, with Source to edit its HTML. */
+/** Where a file opens: a page made directly on its Page, markdown on its Preview, any other text in the editor. */
+function initialMode(path: string): "edit" | "preview" | "page" {
+  if (isHtmlPage(path)) return "page";
+  return /\.(md|markdown)$/i.test(path) ? "preview" : "edit";
+}
+
+/** One file: its text, edited or previewed as markdown, saved to Wysebee Cloud. A markdown file
+ * opens on its Preview, with Edit to change it (2026-12-01). A `.html` file is a page made
+ * directly (2026-11-27): it opens on its Page, with Source to edit its HTML. */
 function Editor({ workspaceId, path, onOpen, onOpenSkill }: { workspaceId: string; path: string; onOpen: (workspace: string | null, file?: string) => void; onOpenSkill?: (skill: string, file: string) => void }) {
   const { t } = useTranslation();
   const [saved, setSaved] = useState<string | null>(null);
@@ -375,7 +382,7 @@ function Editor({ workspaceId, path, onOpen, onOpenSkill }: { workspaceId: strin
   const [error, setError] = useState<string | null>(null);
   // Page: the rich HTML page the AI app made from this document (PageView.tsx).
   const html = isHtmlPage(path);
-  const [mode, setMode] = useState<"edit" | "preview" | "page">(html ? "page" : "edit");
+  const [mode, setMode] = useState<"edit" | "preview" | "page">(() => initialMode(path));
   const [busy, setBusy] = useState(false);
   // Each save of a page made directly gives it a new address: its Page reads it again.
   const [savedCount, setSavedCount] = useState(0);
@@ -385,7 +392,7 @@ function Editor({ workspaceId, path, onOpen, onOpenSkill }: { workspaceId: strin
     let live = true;
     setSaved(null);
     setError(null);
-    setMode(isHtmlPage(path) ? "page" : "edit");
+    setMode(initialMode(path));
     fetchWorkspaceFile(workspaceId, path)
       .then((f) => {
         if (!live) return;
@@ -477,17 +484,6 @@ function Editor({ workspaceId, path, onOpen, onOpenSkill }: { workspaceId: strin
             <button
               type="button"
               role="tab"
-              aria-selected={mode === "edit"}
-              className={cn("group relative flex items-center px-2 py-1.5", mode === "edit" && "bg-stone-200 dark:bg-stone-700")}
-              aria-label={t("workspaces.editor.edit")}
-              onClick={() => setMode("edit")}
-            >
-              <Pencil size={14} aria-hidden />
-              <Tip text={t("workspaces.editor.edit")} />
-            </button>
-            <button
-              type="button"
-              role="tab"
               aria-selected={mode === "preview"}
               className={cn("group relative flex items-center px-2 py-1.5", mode === "preview" && "bg-stone-200 dark:bg-stone-700")}
               aria-label={t("workspaces.editor.preview")}
@@ -495,6 +491,18 @@ function Editor({ workspaceId, path, onOpen, onOpenSkill }: { workspaceId: strin
             >
               <Eye size={14} aria-hidden />
               <Tip text={t("workspaces.editor.preview")} />
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === "edit"}
+              className={cn("group relative flex items-center px-2 py-1.5", mode === "edit" && "bg-stone-200 dark:bg-stone-700")}
+              aria-label={t("workspaces.editor.edit")}
+              onClick={() => setMode("edit")}
+              data-track="Workspaces edit file"
+            >
+              <Pencil size={14} aria-hidden />
+              <Tip text={t("workspaces.editor.edit")} />
             </button>
             <button
               type="button"
