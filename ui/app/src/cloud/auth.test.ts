@@ -24,6 +24,8 @@ const oidc = vi.hoisted(() => {
     removeUser = vi.fn(async () => {});
     signoutRedirect = vi.fn(async (_args?: unknown) => {});
     metadataService = { getEndSessionEndpoint: vi.fn(async () => state.endSession) };
+    expiring: Array<() => void> = [];
+    events = { addAccessTokenExpiring: vi.fn((cb: () => void) => this.expiring.push(cb)) };
     constructor(settings: Record<string, unknown>) {
       this.settings = settings;
       state.instances.push(this);
@@ -93,8 +95,9 @@ describe("signIn", () => {
       client_id: "cid",
       response_type: "code",
       extraQueryParams: { audience: "https://api" },
-      automaticSilentRenew: true,
+      automaticSilentRenew: false,
     });
+    expect(m.events.addAccessTokenExpiring).toHaveBeenCalledTimes(1);
     expect((m.settings.userStore as InstanceType<typeof oidc.FakeStore>).options).toEqual({ store: window.localStorage });
   });
 
@@ -197,9 +200,99 @@ describe("once signed in", () => {
 
     window.location.hash = "#/a";
     oidc.state.silent = [new Error("nope")];
-    await auth.reauthenticate();
+    let settled = false;
+    void auth.reauthenticate().then(() => (settled = true));
+    await vi.waitFor(() => expect(m.signinRedirect).toHaveBeenCalledWith({ state: { hash: "#/a" } }));
     expect(m.removeUser).toHaveBeenCalled();
-    expect(m.signinRedirect).toHaveBeenCalledWith({ state: { hash: "#/a" } });
+    expect(settled).toBe(false);
+  });
+
+  it("renews once for every request that needs a token at the same time", async () => {
+    const { auth, m } = await signedIn();
+    let finish!: (u: unknown) => void;
+    m.signinSilent.mockImplementationOnce(() => new Promise((r) => (finish = r as (u: unknown) => void)));
+    // Three requests read a token about to expire; the renewal re-reads the store first.
+    oidc.state.getUser = [{ expires_in: 10 }, { expires_in: 10 }, { expires_in: 10 }, { expires_in: 10 }];
+    const tokens = Promise.all([auth.accessToken(), auth.accessToken(), auth.accessToken()]);
+    await vi.waitFor(() => expect(m.signinSilent).toHaveBeenCalledTimes(1));
+    finish({ access_token: "renewed", expires_in: 3600 });
+    await expect(tokens).resolves.toEqual(["renewed", "renewed", "renewed"]);
+    expect(m.signinSilent).toHaveBeenCalledTimes(1);
+  });
+
+  it("waits its turn on a Web Lock, and uses a token another tab has just renewed", async () => {
+    const { auth, m } = await signedIn();
+    const request = vi.fn((_name: string, fn: () => Promise<unknown>) => fn());
+    Object.defineProperty(navigator, "locks", { value: { request }, configurable: true });
+    try {
+      oidc.state.getUser = [{ expires_in: 10, access_token: "old" }, { expires_in: 3600, access_token: "from-other-tab" }];
+      await expect(auth.accessToken()).resolves.toBe("from-other-tab");
+      expect(request).toHaveBeenCalledWith("wysebee.token-renewal", expect.any(Function));
+      expect(m.signinSilent).not.toHaveBeenCalled();
+    } finally {
+      delete (navigator as { locks?: unknown }).locks;
+    }
+  });
+
+  it("signs in again, once, when Auth0 refuses to renew (ACC-1.17)", async () => {
+    const { auth, m } = await signedIn();
+    window.location.hash = "#/agents";
+    const refusedRenewal = Object.assign(new Error("Unknown or invalid refresh token."), { name: "ErrorResponse", error: "invalid_grant" });
+    oidc.state.getUser = [{ expires_in: 10 }, { expires_in: 10 }, null];
+    oidc.state.silent = [refusedRenewal];
+    let settled = 0;
+    void auth.accessToken().then(() => settled++, () => settled++);
+    void auth.accessToken().then(() => settled++, () => settled++);
+    await vi.waitFor(() => expect(m.signinRedirect).toHaveBeenCalledWith({ state: { hash: "#/agents" } }));
+    expect(m.removeUser).toHaveBeenCalledTimes(1);
+    expect(m.signinRedirect).toHaveBeenCalledTimes(1);
+    // The page is leaving: no request gets an error to show, and no more renewals start.
+    void auth.accessToken().then(() => settled++, () => settled++);
+    m.expiring[0]();
+    void auth.reauthenticate().then(() => settled++);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(settled).toBe(0);
+    expect(m.signinSilent).toHaveBeenCalledTimes(1);
+    expect(m.signinRedirect).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the session when a renewal does not get through", async () => {
+    const { auth, m } = await signedIn();
+    oidc.state.getUser = [{ expires_in: 10 }, { expires_in: 10 }];
+    oidc.state.silent = [new TypeError("Failed to fetch")];
+    await expect(auth.accessToken()).rejects.toThrow("Failed to fetch");
+    expect(m.removeUser).not.toHaveBeenCalled();
+    expect(m.signinRedirect).not.toHaveBeenCalled();
+  });
+
+  it("renews in the background as the token is about to expire, signing in again if refused", async () => {
+    const { m } = await signedIn();
+    oidc.state.getUser = [{ expires_in: 50 }];
+    oidc.state.silent = [{ access_token: "renewed" }];
+    m.expiring[0]();
+    await vi.waitFor(() => expect(m.signinSilent).toHaveBeenCalledTimes(1));
+    expect(m.signinRedirect).not.toHaveBeenCalled();
+
+    oidc.state.getUser = [{ expires_in: 50 }];
+    oidc.state.silent = [Object.assign(new Error("refused"), { name: "ErrorResponse" })];
+    m.expiring[0]();
+    await vi.waitFor(() => expect(m.signinRedirect).toHaveBeenCalledTimes(1));
+    expect(m.removeUser).toHaveBeenCalledTimes(1);
+
+    // A renewal that does not get through leaves the session for the next try.
+    const { m: m2 } = await signedIn();
+    oidc.state.getUser = [{ expires_in: 50 }];
+    oidc.state.silent = [new TypeError("offline")];
+    m2.expiring[0]();
+    await vi.waitFor(() => expect(m2.signinSilent).toHaveBeenCalledTimes(1));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(m2.removeUser).not.toHaveBeenCalled();
+
+    // Another tab renewed it first: hours left, so nothing to do.
+    oidc.state.getUser = [{ expires_in: 86000 }];
+    m2.expiring[0]();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(m2.signinSilent).toHaveBeenCalledTimes(1);
   });
 
   it("reads the profile", async () => {

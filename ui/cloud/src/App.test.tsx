@@ -59,14 +59,26 @@ describe("the front page", () => {
   it("stays, with its buttons, for someone back from Auth0 without signing in", async () => {
     at("/auth/callback");
     vi.spyOn(window.history, "replaceState").mockImplementation(() => {});
-    m.complete.mockRejectedValueOnce(new Error("access_denied"));
+    // As oidc-client-ts throws it: the code in `error`, Auth0's description as the message.
+    m.complete.mockRejectedValueOnce(Object.assign(new Error("The user cancelled"), { name: "ErrorResponse", error: "access_denied" }));
     render(<App />);
     expect(await screen.findByText("Sign in to Wysebee Cloud")).toBeTruthy();
+    expect(screen.queryByText(/Sign-in didn't finish/)).toBeNull();
+    expect(m.track).toHaveBeenCalledWith("Sign In Failed", { cancelled: true });
     expect(m.signIn).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole("button", { name: "Sign in" }));
     expect(m.signIn).toHaveBeenLastCalledWith("sign_in");
     await userEvent.click(screen.getByRole("button", { name: "Create an account" }));
     expect(m.signIn).toHaveBeenLastCalledWith("sign_up");
+  });
+
+  it("says sign-in didn't finish when it failed for another reason", async () => {
+    at("/auth/callback");
+    vi.spyOn(window.history, "replaceState").mockImplementation(() => {});
+    m.complete.mockRejectedValueOnce(Object.assign(new Error("access_denied was not it"), { name: "ErrorResponse", error: "server_error" }));
+    render(<App />);
+    expect(await screen.findByText("Sign-in didn't finish. Please try again.")).toBeTruthy();
+    expect(m.track).toHaveBeenCalledWith("Sign In Failed", { cancelled: false });
   });
 
   it("says so when sign-in is not set up here", async () => {
