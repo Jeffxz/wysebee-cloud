@@ -198,6 +198,26 @@ export function pagePath(folder: string, name: string, ext = ".md"): string {
   return folder ? `${folder}/${withExt}` : withExt;
 }
 
+/** A document or page shows by its name alone (2026-12-01): "guide/notes", not "guide/notes.md". */
+const SHOWN_EXT = /\.(md|markdown|html)$/i;
+
+/** `path` as it is shown: without a document's or a page's extension. */
+export function shownPath(path: string): string {
+  return path.replace(SHOWN_EXT, "");
+}
+
+/** A file's name as it is shown: "notes" for "guide/notes.md". */
+export function shownName(path: string): string {
+  return shownPath(path.slice(path.lastIndexOf("/") + 1));
+}
+
+/** Another file of the workspace (not `except`) already shows by `path`'s name in its folder,
+ * whatever the case or extension: a new or renamed one may not take it. */
+export function nameTaken(id: string, path: string, except?: string): boolean {
+  const want = shownPath(path).toLowerCase();
+  return (state.trees[id]?.files ?? []).some((f) => f.path !== except && shownPath(f.path).toLowerCase() === want);
+}
+
 /** A page made directly (2026-11-27): a `.html` file, shown as a page (apps/cloud/workspace_pages.py). */
 export function isHtmlPage(path: string): boolean {
   return /\.html$/i.test(path);

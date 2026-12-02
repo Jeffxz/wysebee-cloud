@@ -81,29 +81,29 @@ describe("WorkspacesNav", () => {
     expect(onSelect).toHaveBeenCalledWith("p1");
     // Folders first, then files.
     const folder = await screen.findByRole("button", { name: "guide" });
-    expect(screen.getByRole("button", { name: "README.md" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "README" })).toBeTruthy();
     // A page (.html) by its name alone.
     await userEvent.click(screen.getByRole("button", { name: "sales" }));
     expect(onSelect).toHaveBeenCalledWith("p1", "sales.html");
     expect(screen.queryByText("sales.html")).toBeNull();
-    expect(screen.queryByRole("button", { name: "setup.md" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "setup" })).toBeNull();
     // A folder opens onto its own page, unfolded and marked; shown already, it folds away.
     await userEvent.click(folder);
     expect(onSelect).toHaveBeenLastCalledWith("p1", undefined, "guide");
     expect(folder.getAttribute("aria-current")).toBe("page");
     expect(docs.getAttribute("aria-current")).toBeNull();
     await userEvent.click(folder);
-    expect(screen.queryByRole("button", { name: "setup.md" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "setup" })).toBeNull();
     await userEvent.click(folder);
-    await userEvent.click(screen.getByRole("button", { name: "setup.md" }));
+    await userEvent.click(screen.getByRole("button", { name: "setup" }));
     expect(onSelect).toHaveBeenCalledWith("p1", "guide/setup.md");
     expect(folder.getAttribute("aria-current")).toBeNull();
     // With a file open, the folder's row opens the folder again, still unfolded.
     await userEvent.click(folder);
     expect(onSelect).toHaveBeenLastCalledWith("p1", undefined, "guide");
-    expect(screen.getByRole("button", { name: "setup.md" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "setup" })).toBeTruthy();
     await userEvent.click(folder);
-    expect(screen.queryByRole("button", { name: "setup.md" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "setup" })).toBeNull();
     // With a file open, the workspace's row opens its overview, still unfolded.
     await userEvent.click(docs);
     expect(onSelect).toHaveBeenLastCalledWith("p1");
@@ -118,10 +118,10 @@ describe("WorkspacesNav", () => {
 
   it("shows the workspace and file open, and says why a tree could not be read", async () => {
     setup("p1", "guide/setup.md");
-    const active = await screen.findByRole("button", { name: "README.md" });
+    const active = await screen.findByRole("button", { name: "README" });
     expect(active.getAttribute("aria-current")).toBeNull();
     // The folder the file is in is unfolded to show it.
-    expect((await screen.findByRole("button", { name: "setup.md" })).getAttribute("aria-current")).toBe("page");
+    expect((await screen.findByRole("button", { name: "setup" })).getAttribute("aria-current")).toBe("page");
     const toastError = vi.spyOn(toast, "error");
     const other = screen.getByRole("button", { name: "Other" });
     await userEvent.click(other);
@@ -186,10 +186,10 @@ describe("WorkspacesNav", () => {
     expect(await screen.findByRole("button", { name: "Guides" })).toBeTruthy();
     // A folder shown, double-clicked: renamed, still unfolded.
     await userEvent.click(screen.getByRole("button", { name: "guide" }));
-    expect(screen.getByRole("button", { name: "setup.md" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "setup" })).toBeTruthy();
     await userEvent.dblClick(screen.getByRole("button", { name: "guide" }));
     expect(screen.getByRole("textbox", { name: "Rename guide" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "setup.md" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "setup" })).toBeTruthy();
   });
 
   it("renames a workspace in place from its pencil", async () => {
@@ -321,7 +321,7 @@ describe("WorkspacesNav", () => {
     await userEvent.type(field(), "Handbook{Enter}");
     await waitFor(() => expect(onSelect).toHaveBeenLastCalledWith("p1", undefined, "Handbook"));
     expect(f.to("PATCH /api/v1/workspaces/p1/folders/guide").map((r) => r.body)).toEqual([{ name: "Taken" }, { name: "Handbook" }]);
-    expect(await screen.findByRole("button", { name: "setup.md" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "setup" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "deep" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Handbook" }).getAttribute("title")).toBe("Double-click to rename");
   });
@@ -335,19 +335,19 @@ describe("WorkspacesNav", () => {
       "DELETE /api/v1/workspaces/p1/files/guide/setup.md": reply(204),
       "DELETE /api/v1/workspaces/p1/files/README.md": reply(204),
     });
-    const sales = await screen.findByRole("button", { name: "Delete sales.html" });
+    const sales = await screen.findByRole("button", { name: "Delete sales" });
     // Each row is a hover group of its own: hovering a row inside a folder shows only that
     // row's buttons, not the folder's (which would hold every row in it).
     const guideRow = screen.getByRole("button", { name: "guide" }).parentElement!;
     expect(guideRow.className).toContain("group/folder");
     expect(guideRow.closest("li")!.className).not.toContain("group/");
     expect(within(guideRow).getByRole("button", { name: "Delete the folder guide" })).toBeTruthy();
-    expect(within(guideRow).queryByRole("button", { name: "Delete guide/setup.md" })).toBeNull();
-    expect(sales.getAttribute("title")).toBe("Delete sales.html");
+    expect(within(guideRow).queryByRole("button", { name: "Delete guide/setup" })).toBeNull();
+    expect(sales.getAttribute("title")).toBe("Delete sales");
     // Asked first; kept when not.
     const confirm = vi.spyOn(dialogs, "confirm").mockResolvedValue(false);
     await userEvent.click(sales);
-    expect(confirm).toHaveBeenCalledWith("Delete “sales.html”? This cannot be undone.", { action: "delete" });
+    expect(confirm).toHaveBeenCalledWith("Delete “sales”? This cannot be undone.", { action: "delete" });
     expect(f.to("DELETE /api/v1/workspaces/p1/files/sales.html")).toHaveLength(0);
     // Refused: said. Deleted beside the file open: that file stays open.
     confirm.mockResolvedValue(true);
@@ -358,11 +358,11 @@ describe("WorkspacesNav", () => {
     await waitFor(() => expect(f.to("DELETE /api/v1/workspaces/p1/files/sales.html")).toHaveLength(2));
     expect(onSelect).not.toHaveBeenCalled();
     // The file open, in a folder: the folder is shown.
-    await userEvent.click(screen.getByRole("button", { name: "Delete guide/setup.md" }));
+    await userEvent.click(screen.getByRole("button", { name: "Delete guide/setup" }));
     await waitFor(() => expect(onSelect).toHaveBeenCalledWith("p1", undefined, "guide"));
     // The file open, at the top: the workspace is shown.
-    await userEvent.click(screen.getByRole("button", { name: "README.md" }));
-    await userEvent.click(screen.getByRole("button", { name: "Delete README.md" }));
+    await userEvent.click(screen.getByRole("button", { name: "README" }));
+    await userEvent.click(screen.getByRole("button", { name: "Delete README" }));
     await waitFor(() => expect(onSelect).toHaveBeenLastCalledWith("p1"));
   });
 
@@ -385,22 +385,29 @@ describe("WorkspacesNav", () => {
     });
     const toastError = vi.spyOn(toast, "error");
     // A document: double-clicked, its first click opens it, the second names it.
-    await userEvent.dblClick(await screen.findByRole("button", { name: "README.md" }));
+    await userEvent.dblClick(await screen.findByRole("button", { name: "README" }));
     expect(onSelect).toHaveBeenLastCalledWith("p1", "README.md");
     expect(onSelect).toHaveBeenCalledTimes(1);
-    const field = () => screen.getByRole("textbox", { name: "Rename README.md" });
-    expect((field() as HTMLInputElement).value).toBe("README.md");
+    const field = () => screen.getByRole("textbox", { name: "Rename README" });
+    expect((field() as HTMLInputElement).value).toBe("README");
     // Escape keeps it; its own name or none, nothing is asked.
     await userEvent.type(field(), "{Escape}");
-    expect(screen.queryByRole("textbox", { name: "Rename README.md" })).toBeNull();
-    await userEvent.dblClick(screen.getByRole("button", { name: "README.md" }));
+    expect(screen.queryByRole("textbox", { name: "Rename README" })).toBeNull();
+    await userEvent.dblClick(screen.getByRole("button", { name: "README" }));
     fireEvent.submit(field().closest("form")!);
-    await userEvent.dblClick(screen.getByRole("button", { name: "README.md" }));
+    await userEvent.dblClick(screen.getByRole("button", { name: "README" }));
     await userEvent.clear(field());
     fireEvent.blur(field());
     expect(f.to("PATCH /api/v1/workspaces/p1/files/README.md")).toHaveLength(0);
+    // A name another file there shows by (the page "sales"), whatever its case: said, nothing asked.
+    await userEvent.dblClick(screen.getByRole("button", { name: "README" }));
+    await userEvent.clear(field());
+    await userEvent.type(field(), "Sales{Enter}");
+    await waitFor(() => expect(toastError).toHaveBeenCalledWith("There is already a document or page called “Sales” here."));
+    expect(f.to("PATCH /api/v1/workspaces/p1/files/README.md")).toHaveLength(0);
+    await userEvent.type(field(), "{Escape}");
     // Taken: said, the field stays. A name with no extension is a document's: ".md" added.
-    await userEvent.dblClick(screen.getByRole("button", { name: "README.md" }));
+    await userEvent.dblClick(screen.getByRole("button", { name: "README" }));
     await userEvent.clear(field());
     await userEvent.type(field(), "guide.md{Enter}");
     fireEvent.blur(field());
@@ -411,10 +418,10 @@ describe("WorkspacesNav", () => {
     await userEvent.type(field(), "Intro{Enter}");
     await waitFor(() => expect(onSelect).toHaveBeenLastCalledWith("p1", "Intro.md"));
     expect(f.to("PATCH /api/v1/workspaces/p1/files/README.md").map((r) => r.body)).toEqual([{ name: "guide.md" }, { name: "Intro.md" }]);
-    expect(await screen.findByRole("button", { name: "Intro.md" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Intro" })).toBeTruthy();
     // A page: named by its name alone, it stays a page.
     await userEvent.dblClick(screen.getByRole("button", { name: "sales" }));
-    const page = screen.getByRole("textbox", { name: "Rename sales.html" });
+    const page = screen.getByRole("textbox", { name: "Rename sales" });
     expect((page as HTMLInputElement).value).toBe("sales");
     await userEvent.clear(page);
     await userEvent.type(page, "q4{Enter}");
@@ -467,6 +474,21 @@ describe("WorkspacesNav", () => {
     await waitFor(() => expect(onSelect).toHaveBeenCalledWith("p1", "guide/intro.md"));
     expect(f.calls.find((c) => c.method === "PUT")!.body).toEqual({ content: "# intro\n" });
 
+    // A name a document or page there already shows by, whatever its case: said, nothing made.
+    const taken = vi.spyOn(toast, "error");
+    await userEvent.click(screen.getByRole("button", { name: "Add to guide" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "New document" }));
+    await userEvent.type(screen.getByRole("textbox", { name: "Document name" }), "Setup{Enter}");
+    await waitFor(() => expect(taken).toHaveBeenCalledWith("There is already a document or page called “Setup” here."));
+    await userEvent.type(screen.getByRole("textbox", { name: "Document name" }), "{Escape}");
+    await userEvent.click(screen.getByRole("button", { name: "Add to guide" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "New page" }));
+    await userEvent.type(screen.getByRole("textbox", { name: "Page name" }), "setup{Enter}");
+    await waitFor(() => expect(taken).toHaveBeenCalledWith("There is already a document or page called “setup” here."));
+    await userEvent.type(screen.getByRole("textbox", { name: "Page name" }), "{Escape}");
+    expect(f.calls.filter((c) => c.method === "PUT")).toHaveLength(1);
+    taken.mockClear();
+
     // A page made directly: a .html file under the folder, from a starter, and opened.
     await userEvent.click(screen.getByRole("button", { name: "Add to guide" }));
     await userEvent.click(screen.getByRole("menuitem", { name: "New page" }));
@@ -515,7 +537,7 @@ describe("WorkspacesNav", () => {
       });
       await screen.findByRole("button", { name: "guide" });
       await waitFor(() => expect(names().slice(0, 2)).toEqual(["Other", "Docs"]));
-      expect(names().filter((n) => ["guide", "sales", "README.md"].includes(n!))).toEqual(["guide", "sales", "README.md"]);
+      expect(names().filter((n) => ["guide", "sales", "README"].includes(n!))).toEqual(["guide", "sales", "README"]);
     });
 
     it("reorders the workspaces, and a folder's files, by dropping one before or after another", async () => {
@@ -524,7 +546,7 @@ describe("WorkspacesNav", () => {
       dragOnto(rowOf("Docs"), rowOf("Other"), "after");
       await waitFor(() => expect(f.to("PUT /api/v1/menu-orders/workspaces")[0]?.body).toEqual({ scope: "", keys: ["p2", "p1"] }));
       expect(names().slice(0, 2)).toEqual(["Other", "Docs"]);
-      dragOnto(rowOf("sales"), rowOf("README.md"), "before");
+      dragOnto(rowOf("sales"), rowOf("README"), "before");
       await waitFor(() => expect(f.to("PUT /api/v1/menu-orders/workspaces")[1]?.body).toEqual({ scope: "p1", keys: ["guide", "sales.html", "README.md"] }));
       expect(f.to("POST /api/v1/workspaces/p1/move")).toHaveLength(0);
     });
@@ -539,7 +561,7 @@ describe("WorkspacesNav", () => {
       expect(f.to("POST /api/v1/workspaces/p1/move")[0].body).toEqual({ path: "sales.html", to_workspace: "p1", to_folder: "guide" });
       expect(f.to("GET /api/v1/workspaces/p1").length).toBeGreaterThan(1);
       // The folder it went into is unfolded.
-      expect(screen.getByRole("button", { name: "setup.md" })).toBeTruthy();
+      expect(screen.getByRole("button", { name: "setup" })).toBeTruthy();
     });
 
     it("moves a folder to another workspace, and the folder shown goes with it", async () => {
@@ -558,8 +580,8 @@ describe("WorkspacesNav", () => {
         "PUT /api/v1/menu-orders/workspaces": (r: FakeRequest) => r.body,
       });
       await userEvent.click(await screen.findByRole("button", { name: "guide" }));
-      await userEvent.click(screen.getByRole("button", { name: "README.md" }));
-      dragOnto(rowOf("setup.md"), rowOf("README.md"), "before");
+      await userEvent.click(screen.getByRole("button", { name: "README" }));
+      dragOnto(rowOf("setup"), rowOf("README"), "before");
       await waitFor(() => expect(f.to("PUT /api/v1/menu-orders/workspaces")).toHaveLength(1));
       expect(f.to("POST /api/v1/workspaces/p1/move")[0].body).toEqual({ path: "guide/setup.md", to_workspace: "p1", to_folder: "" });
       expect(f.to("PUT /api/v1/menu-orders/workspaces")[0].body).toEqual({ scope: "p1", keys: ["guide", "setup.md", "README.md", "sales.html"] });
@@ -576,11 +598,11 @@ describe("WorkspacesNav", () => {
         "PUT /api/v1/menu-orders/workspaces": (r: FakeRequest) => r.body,
       }));
       await userEvent.click(await screen.findByRole("button", { name: "guide" }));
-      dragOnto(rowOf("setup.md"), rowOf("Docs"), "into");
+      dragOnto(rowOf("setup"), rowOf("Docs"), "into");
       await waitFor(() => expect(f.to("POST /api/v1/workspaces/p1/move")[0]?.body).toEqual({ path: "guide/setup.md", to_workspace: "p1", to_folder: "" }));
       dragOnto(rowOf("notes"), rowOf("guide"), "before");
       await waitFor(() => expect(f.to("PUT /api/v1/menu-orders/workspaces")[0]?.body).toEqual({ scope: "p1", keys: ["notes", "guide", "README.md", "sales.html"] }));
-      dragOnto(rowOf("README.md"), rowOf("Other"), "into");
+      dragOnto(rowOf("README"), rowOf("Other"), "into");
       await waitFor(() => expect(toastError).toHaveBeenCalledWith("'README.md' is already there."));
     });
 
@@ -591,9 +613,9 @@ describe("WorkspacesNav", () => {
       });
       await userEvent.click(await screen.findByRole("button", { name: "guide" }));
       await userEvent.click(await screen.findByRole("button", { name: "deep" }));
-      dragOnto(rowOf("b.md"), rowOf("a.md"), "before");
+      dragOnto(rowOf("b"), rowOf("a"), "before");
       await waitFor(() => expect(f.to("PUT /api/v1/menu-orders/workspaces")[0]?.body).toEqual({ scope: "p1/guide/deep", keys: ["b.md", "a.md"] }));
-      await waitFor(() => expect(names().filter((n) => n!.endsWith(".md"))).toEqual(["b.md", "a.md"]));
+      await waitFor(() => expect(names().filter((n) => ["a", "b"].includes(n!))).toEqual(["b", "a"]));
     });
 
     it("drops nothing where it cannot go", async () => {
@@ -601,10 +623,10 @@ describe("WorkspacesNav", () => {
       await userEvent.click(await screen.findByRole("button", { name: "guide" }));
       // At its workspace's top already; into the folder it is in; a folder into what it holds;
       // a folder beside a file; a workspace onto a folder. (A file on a folder's row goes into it.)
-      dragOnto(rowOf("README.md"), rowOf("Docs"), "into");
-      dragOnto(rowOf("setup.md"), rowOf("guide"), "into");
+      dragOnto(rowOf("README"), rowOf("Docs"), "into");
+      dragOnto(rowOf("setup"), rowOf("guide"), "into");
       dragOnto(rowOf("guide"), rowOf("deep"), "into");
-      dragOnto(rowOf("guide"), rowOf("README.md"), "before");
+      dragOnto(rowOf("guide"), rowOf("README"), "before");
       dragOnto(rowOf("sales"), rowOf("guide"), "before");
       dragOnto(rowOf("Docs"), rowOf("guide"), "into");
       expect(f.to("POST /api/v1/workspaces/p1/move")).toHaveLength(1);

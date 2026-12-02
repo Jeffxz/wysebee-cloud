@@ -9,6 +9,7 @@ import {
   buildTree,
   loadWorkspaces,
   loadTree,
+  nameTaken,
   pagePath,
   htmlPagePath,
   isHtmlPage,
@@ -19,6 +20,8 @@ import {
   removeWorkspace,
   renameWorkspace,
   resetWorkspaces,
+  shownName,
+  shownPath,
   useWorkspaces,
   writeFile,
 } from "./workspaces";
@@ -129,6 +132,26 @@ describe("the tree and names", () => {
   it("names a new page, adding .md when it has no extension", () => {
     expect(pagePath("", " guide/start ")).toBe("guide/start.md");
     expect(pagePath("guide", "/notes.txt/")).toBe("guide/notes.txt");
+  });
+
+  it("shows a document or page by its name alone, and knows a name already shown in a folder", async () => {
+    expect(shownPath("guide/notes.md")).toBe("guide/notes");
+    expect(shownPath("Home.HTML")).toBe("Home");
+    expect(shownPath("a.markdown")).toBe("a");
+    expect(shownPath("data.json")).toBe("data.json");
+    expect(shownName("guide/notes.md")).toBe("notes");
+    expect(shownName("README.md")).toBe("README");
+    // No tree read yet: nothing is known to be taken.
+    expect(nameTaken("p1", "README.md")).toBe(false);
+    mockFetch({ "GET /api/v1/workspaces/p1": { ...workspace("p1", "Docs"), files: [{ path: "README.md", size: 1 }, { path: "guide/sales.html", size: 1 }], folders: ["guide"] } });
+    await loadTree("p1");
+    expect(nameTaken("p1", "readme.md")).toBe(true);
+    expect(nameTaken("p1", "README.html")).toBe(true);
+    expect(nameTaken("p1", "guide/Sales.md")).toBe(true);
+    expect(nameTaken("p1", "sales.md")).toBe(false);
+    expect(nameTaken("p1", "guide/README.md")).toBe(false);
+    // The file itself, renamed in another case, does not take its own name.
+    expect(nameTaken("p1", "Readme.md", "README.md")).toBe(false);
   });
 
   it("names a new page made directly, adding .html, and starts it with its title escaped", () => {
