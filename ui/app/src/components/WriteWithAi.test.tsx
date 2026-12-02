@@ -54,7 +54,7 @@ function setup(routes: Record<string, unknown> = {}, pollHandler?: (r: FakeReque
   return { f, poll, ...utils };
 }
 
-const box = () => screen.getByRole("textbox", { name: "The text of README.md" }) as HTMLTextAreaElement;
+const box = () => screen.getByRole("textbox", { name: "The text of README" }) as HTMLTextAreaElement;
 
 /** Always on: the page takes it once loaded (and polls for the AI app). */
 let held: { f: { calls: { method: string; path: string }[] } } | null = null;

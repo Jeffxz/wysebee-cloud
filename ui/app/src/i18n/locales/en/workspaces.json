@@ -2,6 +2,7 @@
   "workspaces": {
     "loading": "Loading…",
     "notFound": "This workspace is not there any more.",
+    "nameTaken": "There is already a document or page called “{{name}}” here.",
     "nav": {
       "label": "Workspaces",
       "title": "Workspaces",

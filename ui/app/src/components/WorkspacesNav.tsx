@@ -12,6 +12,7 @@ import {
   loadWorkspaces,
   loadTree,
   moveItem,
+  nameTaken,
   pagePath,
   reasonOf,
   removeFile,
@@ -19,6 +20,8 @@ import {
   renameFile,
   renameFolder,
   renameWorkspace,
+  shownName,
+  shownPath,
   starterPage,
   useWorkspaces,
   writeFile,
@@ -235,12 +238,15 @@ export function WorkspacesNav({
     try {
       if (kind === "document") {
         const path = pagePath(folder, value);
+        // Names show without their extension: one already shown by it is refused.
+        if (nameTaken(workspace, path)) throw new Error(t("workspaces.nameTaken", { name: shownName(path) }));
         const title = path.split("/").pop()!.replace(/\.[^.]+$/, "");
         await writeFile(workspace, path, `# ${title}\n`);
         setAddingIn(null);
         onSelect(workspace, path);
       } else if (kind === "page") {
         const path = htmlPagePath(folder, value);
+        if (nameTaken(workspace, path)) throw new Error(t("workspaces.nameTaken", { name: shownName(path) }));
         await writeFile(workspace, path, starterPage(path.split("/").pop()!.replace(/\.html$/i, "")));
         setAddingIn(null);
         onSelect(workspace, path);
@@ -287,18 +293,22 @@ export function WorkspacesNav({
     }
   };
 
-  // A file renamed (double-clicked): a page keeps its ".html" and a document is named as a new
-  // one is; the file is shown under its new name (a double-click's first click opened it).
+  // A file renamed (double-clicked): a page keeps its ".html" and a document the extension it
+  // is shown without (".md"); the file is shown under its new name (a double-click's first click
+  // opened it). A name another file there already shows by is refused.
   // Its page, and any link to it, stay the same (apps/cloud/workspaces.py).
   const commitFileName = async (workspace: string, node: TreeNode) => {
     const value = itemName.trim().replace(/^\/+|\/+$/g, "");
-    const name = value && (isHtmlPage(node.path) ? htmlPagePath("", value) : pagePath("", value));
+    // The extension it is shown without (".md"), kept; one it shows ("data.json") is typed.
+    const ext = node.name.slice(shownName(node.path).length);
+    const name = value && (isHtmlPage(node.path) ? htmlPagePath("", value) : pagePath("", value, ext));
     if (!name || name === node.name) {
       setRenamingItem(null);
       return;
     }
     setBusy(true);
     try {
+      if (nameTaken(workspace, `${parentOf(node.path)}/${name}`.replace(/^\//, ""), node.path)) throw new Error(t("workspaces.nameTaken", { name: shownName(name) }));
       const to = await renameFile(workspace, node.path, name);
       setRenamingItem(null);
       onSelect(workspace, to);
@@ -311,7 +321,7 @@ export function WorkspacesNav({
 
   // A file or page deleted from the menu; the one open leaves for the folder it was in.
   const deleteFile = async (workspace: string, path: string) => {
-    if (!(await dialogs.confirm(t("workspaces.editor.deleteConfirm", { name: path }), { action: "delete" }))) return;
+    if (!(await dialogs.confirm(t("workspaces.editor.deleteConfirm", { name: shownPath(path) }), { action: "delete" }))) return;
     try {
       await removeFile(workspace, path);
       if (selectedWorkspace === workspace && selectedFile === path) {
@@ -398,8 +408,8 @@ export function WorkspacesNav({
       const indent = { paddingLeft: `${0.5 + depth * 0.85}rem` };
       if (node.kind === "file") {
         const active = selectedWorkspace === workspace && selectedFile === node.path;
-        // A page shows by its name alone: "sales", not "sales.html".
-        const shownName = isHtmlPage(node.path) ? node.name.replace(/\.html$/i, "") : node.name;
+        // A page or a document shows by its name alone: "sales", not "sales.html" or "sales.md".
+        const shown = shownName(node.path);
         const icon = isHtmlPage(node.path) ? (
           <LayoutTemplate size={14} className="shrink-0 opacity-70" aria-hidden />
         ) : (
@@ -423,7 +433,7 @@ export function WorkspacesNav({
                   onFocus={(e) => e.currentTarget.select()}
                   value={itemName}
                   maxLength={100}
-                  aria-label={t("workspaces.nav.rename", { name: node.path })}
+                  aria-label={t("workspaces.nav.rename", { name: shownPath(node.path) })}
                   disabled={busy}
                   onChange={(e) => setItemName(e.target.value)}
                   onKeyDown={(e) => {
@@ -453,21 +463,21 @@ export function WorkspacesNav({
               }}
               onDoubleClick={() => {
                 setMenuFor(null);
-                setItemName(shownName);
+                setItemName(shown);
                 setRenamingItem(key);
               }}
               title={t("workspaces.nav.renameHint")}
               aria-current={active ? "page" : undefined}
             >
               {icon}
-              <span className="truncate">{shownName}</span>
+              <span className="truncate">{shown}</span>
             </button>
             <button
               type="button"
               className={cn(hoverBtn, "right-1 group-hover/file:opacity-100")}
               onClick={() => void deleteFile(workspace, node.path)}
-              aria-label={t("workspaces.nav.deleteFile", { name: node.path })}
-              title={t("workspaces.nav.deleteFile", { name: node.path })}
+              aria-label={t("workspaces.nav.deleteFile", { name: shownPath(node.path) })}
+              title={t("workspaces.nav.deleteFile", { name: shownPath(node.path) })}
               data-track="Workspaces delete file in menu"
             >
               <Trash2 size={13} aria-hidden />

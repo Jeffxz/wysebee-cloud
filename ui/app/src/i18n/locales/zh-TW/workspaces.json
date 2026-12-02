@@ -2,6 +2,7 @@
   "workspaces": {
     "loading": "正在載入…",
     "notFound": "此工作區已不存在。",
+    "nameTaken": "這裡已有名為「{{name}}」的文件或頁面。",
     "nav": {
       "label": "工作區",
       "title": "工作區",

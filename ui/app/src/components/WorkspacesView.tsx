@@ -13,11 +13,14 @@ import {
   isHtmlPage,
   loadWorkspaces,
   loadTree,
+  nameTaken,
   pagePath,
   reasonOf,
   removeFile,
   removeFolder,
   removeWorkspace,
+  shownName,
+  shownPath,
   starterPage,
   useWorkspaces,
   writeFile,
@@ -331,6 +334,8 @@ function Overview({
           onCancel={() => setAdding(null)}
           onSubmit={async (value) => {
             const path = pagePath(folder, value);
+            // Names show without their extension: one already shown by it is refused.
+            if (nameTaken(workspaceId, path)) throw new Error(t("workspaces.nameTaken", { name: shownName(path) }));
             const title = path.split("/").pop()!.replace(/\.[^.]+$/, "");
             await writeFile(workspaceId, path, `# ${title}\n`);
             setAdding(null);
@@ -345,6 +350,7 @@ function Overview({
           onCancel={() => setAdding(null)}
           onSubmit={async (value) => {
             const path = htmlPagePath(folder, value);
+            if (nameTaken(workspaceId, path)) throw new Error(t("workspaces.nameTaken", { name: shownName(path) }));
             await writeFile(workspaceId, path, starterPage(path.split("/").pop()!.replace(/\.html$/i, "")));
             setAdding(null);
             onOpen(workspaceId, path);
@@ -431,7 +437,7 @@ function Editor({ workspaceId, path, onOpen, onOpenSkill }: { workspaceId: strin
   };
 
   const remove = async () => {
-    if (!(await dialogs.confirm(t("workspaces.editor.deleteConfirm", { name: path }), { action: "delete" }))) return;
+    if (!(await dialogs.confirm(t("workspaces.editor.deleteConfirm", { name: shownPath(path) }), { action: "delete" }))) return;
     try {
       await removeFile(workspaceId, path);
       dirty = false;
@@ -448,7 +454,7 @@ function Editor({ workspaceId, path, onOpen, onOpenSkill }: { workspaceId: strin
     <div className="flex min-h-0 flex-1 flex-col" data-track-private>
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <div className="flex min-w-0 flex-1 items-center gap-4">
-          <h2 className="min-w-0 shrink truncate font-mono text-sm">{path}</h2>
+          <h2 className="min-w-0 shrink truncate font-mono text-sm">{shownPath(path)}</h2>
           <AssistantStatus ai={ai} />
         </div>
         {html && (
@@ -539,7 +545,7 @@ function Editor({ workspaceId, path, onOpen, onOpenSkill }: { workspaceId: strin
           className={cn(inputBase, "min-h-[60vh] flex-1 resize-none font-mono text-sm leading-relaxed")}
           value={text}
           spellCheck={!html}
-          aria-label={t("workspaces.editor.label", { name: path })}
+          aria-label={t("workspaces.editor.label", { name: shownPath(path) })}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
             if ((e.metaKey || e.ctrlKey) && e.key === "s") {

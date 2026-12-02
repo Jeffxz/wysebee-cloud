@@ -2,6 +2,7 @@
   "workspaces": {
     "loading": "Chargement…",
     "notFound": "Cet espace de travail n’existe plus.",
+    "nameTaken": "Il existe déjà un document ou une page nommé « {{name}} » ici.",
     "nav": {
       "label": "Espaces de travail",
       "title": "Espaces de travail",

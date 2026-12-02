@@ -112,6 +112,21 @@ describe("WorkspacesView", () => {
     await waitFor(() => expect(onOpen).toHaveBeenCalledWith("p1", "guide/start.md"));
     expect(f.to("PUT /api/v1/workspaces/p1/files/guide/start.md")[0].body).toEqual({ content: "# start\n" });
 
+    // A name a document or page already shows by, whatever its case or extension: said, nothing made.
+    const taken = vi.spyOn(toast, "error");
+    await userEvent.click(screen.getByRole("button", { name: "New document" }));
+    await userEvent.type(screen.getByRole("textbox", { name: "Document name" }), "readme");
+    await userEvent.click(screen.getByRole("button", { name: "Create" }));
+    await waitFor(() => expect(taken).toHaveBeenCalledWith("There is already a document or page called “readme” here."));
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await userEvent.click(screen.getByRole("button", { name: "New page" }));
+    await userEvent.type(screen.getByRole("textbox", { name: "Page name" }), "README");
+    await userEvent.click(screen.getByRole("button", { name: "Create" }));
+    await waitFor(() => expect(taken).toHaveBeenCalledWith("There is already a document or page called “README” here."));
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(f.calls.filter((c) => c.method === "PUT")).toHaveLength(1);
+    taken.mockRestore();
+
     await userEvent.click(screen.getByRole("button", { name: "New folder" }));
     await userEvent.type(screen.getByRole("textbox", { name: "Folder name" }), "/notes/");
     await userEvent.click(screen.getByRole("button", { name: "Create" }));
@@ -227,11 +242,13 @@ describe("WorkspacesView", () => {
     const { onOpen, f } = setup({ workspace: "p1", file: "README.md" });
     // A markdown file opens on its Preview; Edit opens the text to change it.
     expect(await screen.findByRole("heading", { name: "Docs" })).toBeTruthy();
+    // The document shows by its name alone: "README", not "README.md".
+    expect(screen.getByRole("heading", { level: 2 }).textContent).toBe("README");
     expect(screen.getByRole("tab", { name: "Preview" }).getAttribute("aria-selected")).toBe("true");
-    expect(screen.queryByRole("textbox", { name: "The text of README.md" })).toBeNull();
+    expect(screen.queryByRole("textbox", { name: "The text of README" })).toBeNull();
     expect(screen.getAllByRole("tab").map((tab) => tab.getAttribute("aria-label"))).toEqual(["Preview", "Edit", "Page"]);
     await userEvent.click(screen.getByRole("tab", { name: "Edit" }));
-    const text = screen.getByRole("textbox", { name: "The text of README.md" });
+    const text = screen.getByRole("textbox", { name: "The text of README" });
     const save = screen.getByRole("button", { name: "Save" });
     expect((save as HTMLButtonElement).disabled).toBe(true);
     expect(hasUnsavedWorkspaceEdits()).toBe(false);
@@ -257,7 +274,7 @@ describe("WorkspacesView", () => {
     expect(screen.getByText("fail")).toBeTruthy();
     fireEvent.change(screen.getByRole("tab", { name: "Edit" }), {});
     await userEvent.click(screen.getByRole("tab", { name: "Edit" }));
-    fireEvent.change(screen.getByRole("textbox", { name: "The text of README.md" }), { target: { value: "" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "The text of README" }), { target: { value: "" } });
     await userEvent.click(screen.getByRole("tab", { name: "Preview" }));
     expect(screen.getByText("Nothing written yet.")).toBeTruthy();
 
@@ -276,7 +293,7 @@ describe("WorkspacesView", () => {
 
     // Frontmatter shows as a table above the page, a list's items each on its own.
     await userEvent.click(screen.getByRole("tab", { name: "Edit" }));
-    const box = () => screen.getByRole("textbox", { name: "The text of README.md" });
+    const box = () => screen.getByRole("textbox", { name: "The text of README" });
     fireEvent.change(box(), { target: { value: "---\nname: Design\ntags:\n  - cloud\n  - desktop\nowner:\n---\n\n# Body heading\n" } });
     await userEvent.click(screen.getByRole("tab", { name: "Preview" }));
     const details = screen.getByRole("table", { name: "Page details" });
@@ -348,7 +365,7 @@ describe("WorkspacesView", () => {
     expect(found).toHaveBeenCalledTimes(1);
     // Source: its HTML, edited; the Page says it shows what is saved until it is.
     await userEvent.click(screen.getByRole("tab", { name: "Source (HTML)" }));
-    const box = screen.getByRole("textbox", { name: "The text of sales.html" });
+    const box = screen.getByRole("textbox", { name: "The text of sales" });
     expect((box as HTMLTextAreaElement).value).toBe(html);
     fireEvent.change(box, { target: { value: "<p>2</p>" } });
     await userEvent.click(screen.getByRole("tab", { name: "Page" }));
