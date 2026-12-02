@@ -100,8 +100,10 @@ describe("Write with AI", () => {
     expect(screen.getByRole("dialog")).toBeTruthy();
     await userEvent.keyboard("a");
     expect(screen.getByRole("dialog")).toBeTruthy();
-    await userEvent.click(box());
+    // A markdown page opens on its Preview: Edit (outside the panel) opens the text, and closes it.
+    await userEvent.click(screen.getByRole("tab", { name: "Edit" }));
     expect(screen.queryByRole("dialog")).toBeNull();
+    await userEvent.click(box());
     // The AI app connects (no new text), then writes: the text shows, unsaved.
     await poll.answer({ ...ON, content: null, ai_client: "Claude", ai_seen_at: "2026-11-14T10:00:00Z" });
     expect(f.calls.filter((c) => c.method === "GET" && c.path.endsWith("/assistant")).slice(-1)[0].url).toContain("after=1");
@@ -137,6 +139,7 @@ describe("Write with AI", () => {
     });
     await heldHere();
     await waitFor(() => expect(poll.pending).toBe(1));
+    await userEvent.click(screen.getByRole("tab", { name: "Edit" }));
     await userEvent.type(box(), "x");
     await waitFor(() => expect(f.calls.filter((c) => c.method === "PUT")).toHaveLength(1));
     expect(f.calls.find((c) => c.method === "PUT")!.body).toEqual({ path: "README.md", content: "# Docs\nx", revision: 1 });
