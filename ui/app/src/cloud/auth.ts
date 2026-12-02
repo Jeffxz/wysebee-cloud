@@ -197,7 +197,8 @@ function renew(below = RENEW_BELOW_SECONDS): Promise<User | null> {
 }
 
 async function withRenewLock<T>(fn: () => Promise<T>): Promise<T> {
-  const locks = typeof navigator !== "undefined" ? navigator.locks : undefined;
+  // Web Locks are in every current browser; without them (an older one), unlocked.
+  const locks = navigator.locks as LockManager | undefined;
   return locks ? await locks.request("wysebee.token-renewal", fn) : fn();
 }
 

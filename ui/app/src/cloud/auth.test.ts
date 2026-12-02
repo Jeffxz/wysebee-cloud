@@ -183,7 +183,8 @@ describe("once signed in", () => {
     oidc.state.silent = [{ access_token: "renewed" }];
     await expect(auth.accessToken()).resolves.toBe("renewed");
 
-    oidc.state.getUser = [{ access_token: "no-expiry" }];
+    // No expiry said, read again inside the renewal too: renewed.
+    oidc.state.getUser = [{ access_token: "no-expiry" }, { access_token: "no-expiry" }];
     oidc.state.silent = [{ access_token: "renewed2" }];
     await expect(auth.accessToken()).resolves.toBe("renewed2");
 
