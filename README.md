@@ -354,6 +354,41 @@ per tenant (tried end to end on production with claude.ai, ChatGPT and Claude Co
   API that `/assistant/mcp` accepts. Leave the **Resource Parameter Compatibility Profile** off,
   or Auth0 asks for an API whose identifier is the `/assistant/mcp` URL instead.
 
+### Connect from GitHub Copilot
+
+**VS Code (Copilot Chat, Agent mode)** signs in the same way, through CIMD: VS Code's client id
+is its own metadata document (`https://vscode.dev/oauth/client-metadata.json`), so nothing is
+registered in Auth0. Add it in one click:
+
+[![Install in VS Code](https://img.shields.io/badge/VS_Code-Install_Wysebee_Assistant-0098FF?style=flat-square&logo=visualstudiocode&logoColor=white)](https://insiders.vscode.dev/redirect/mcp/install?name=wysebee&config=%7B%22type%22%3A%22http%22%2C%22url%22%3A%22https%3A%2F%2Fapp.wysebee.com%2Fassistant%2Fmcp%22%7D)
+
+(vscode.dev hands the name and config to the installed VS Code, which asks before adding the
+server; the same button is on https://www.wysebee.com/docs/mcp#vscode.) Or add it by hand with
+**MCP: Add Server… → HTTP**, or in `.vscode/mcp.json` (or the user `mcp.json`):
+
+```json
+{
+  "servers": {
+    "wysebee": {
+      "type": "http",
+      "url": "https://app.wysebee.com/assistant/mcp"
+    }
+  }
+}
+```
+
+Start it: VS Code gets the 401, follows the protected-resource metadata to Auth0 and opens the
+Wysebee sign-in in the browser. The tools then show in Copilot Chat's tool picker (Agent
+mode). Tried end to end on production from VS Code + Copilot, 2026-12-05.
+
+- **Copilot in JetBrains, Eclipse and Xcode** try Dynamic Client Registration only, which this
+  tenant has off, and then ask for a client id. Give them one from a public (Native) Auth0
+  application with PKCE whose callback URLs allow that IDE's redirect.
+- **Copilot coding agent on github.com** does not run an interactive OAuth sign-in for a remote
+  MCP server, so it cannot use this connector.
+- **Self-hosted**: no OAuth; add `"headers": {"Authorization": "Bearer <WYSEBEE_SELFHOST_TOKEN>"}`
+  to the server entry (or leave it out when no token is set).
+
 ## Users
 
 The **`users`** table (`apps/cloud/users.py`, migrations 0019–0020) keeps each person: their
